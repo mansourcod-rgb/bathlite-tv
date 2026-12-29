@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بث لايت</string>
+    <string name="app_subtitle">تلفاز مباشر للإنترنت الضعيف</string>
+
+    <string name="search_hint">ابحث عن قناة…</string>
+    <string name="cat_all">الكل</string>
+    <string name="cat_favorites">المفضلة</string>
+    <string name="cat_algeria">الجزائر</string>
+    <string name="cat_news">أخبار</string>
+    <string name="cat_religion">دينية</string>
+    <string name="cat_culture">منوعات</string>
+    <string name="cat_custom">مخصصة</string>
+
+    <string name="mode_auto">تلقائي</string>
+    <string name="mode_ultra_low">توفير قوي</string>
+    <string name="mode_low">اقتصادي</string>
+    <string name="mode_audio_only">صوت فقط</string>
+
+    <string name="buffer_fast">سريع</string>
+    <string name="buffer_stable">ثابت للضعيف</string>
+    <string name="buffer_max">تخزين أقصى</string>
+
+    <string name="status_live">مباشر</string>
+    <string name="status_buffering">جاري التحميل المؤقت…</string>
+    <string name="status_connecting">جاري الاتصال…</string>
+    <string name="status_paused">متوقف مؤقتاً</string>
+    <string name="status_audio_only">وضع الصوت فقط (توفير البيانات)</string>
+    <string name="status_reconnecting">انقطع الاتصال، إعادة المحاولة (%1$d/%2$d)…</string>
+    <string name="status_offline">لا يوجد اتصال بالإنترنت — بانتظار عودة الشبكة…</string>
+    <string name="status_error">تعذّر تشغيل هذه القناة حالياً</string>
+
+    <string name="btn_retry">إعادة المحاولة</string>
+    <string name="btn_cancel">إلغاء</string>
+    <string name="btn_save">حفظ</string>
+    <string name="btn_import">استيراد</string>
+    <string name="btn_close">إغلاق</string>
+
+    <string name="add_channel_title">إضافة قناة جديدة</string>
+    <string name="channel_name_hint">اسم القناة (مثال: قناة الأخبار)</string>
+    <string name="channel_url_hint">رابط البث المباشر (m3u8 / https)</string>
+    <string name="channel_category_hint">التصنيف (أخبار، الجزائر، دينية…)</string>
+
+    <string name="import_m3u_title">استيراد قائمة قنوات M3U</string>
+    <string name="import_m3u_hint">ألصق رابط ملف M3U أو M3U8</string>
+    <string name="import_preset_dz">قائمة قنوات الجزائر (iptv-org)</string>
+    <string name="import_preset_ar">قائمة القنوات العربية (iptv-org)</string>
+    <string name="import_preset_news">قائمة الأخبار العربية (Free-TV)</string>
+
+    <string name="empty_channels">لا توجد قنوات مطابقة</string>
+    <string name="channels_count">%1$d قناة</string>
+    <string name="buffer_settings_title">إعدادات التخزين المؤقت (Buffer)</string>
+    <string name="quality_dialog_title">اختيار جودة البث</string>
+    <string name="add_menu_title">إدارة القنوات</string>
+    <string name="legal_note">يدعم التطبيق القنوات المفتوحة والقانونية وروابط M3U/M3U8 التي تضيفها بنفسك فقط.</string>
+</resources>

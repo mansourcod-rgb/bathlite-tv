@@ -1,0 +1,106 @@
+package com.bathlite.tv.ui
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.bathlite.tv.R
+import com.bathlite.tv.databinding.ItemChannelBinding
+import com.bathlite.tv.model.Channel
+
+class ChannelAdapter(
+    private val onChannelClick: (Channel) -> Unit,
+    private val onFavoriteClick: (Channel) -> Unit,
+    private val onCustomLongClick: (Channel) -> Unit
+) : ListAdapter<Channel, ChannelAdapter.ChannelViewHolder>(DiffCallback) {
+
+    var activeChannelId: String? = null
+        set(value) {
+            if (field != value) {
+                val prev = field
+                field = value
+                notifyById(prev)
+                notifyById(value)
+            }
+        }
+
+    var favoriteIds: Set<String> = emptySet()
+        set(value) {
+            field = value
+            notifyDataSetChanged()
+        }
+
+    private fun notifyById(id: String?) {
+        if (id == null) return
+        val idx = currentList.indexOfFirst { it.id == id }
+        if (idx >= 0) notifyItemChanged(idx)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChannelViewHolder {
+        val binding = ItemChannelBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        return ChannelViewHolder(binding)
+    }
+
+    override fun onBindViewHolder(holder: ChannelViewHolder, position: Int) {
+        holder.bind(getItem(position))
+    }
+
+    inner class ChannelViewHolder(
+        private val binding: ItemChannelBinding
+    ) : RecyclerView.ViewHolder(binding.root) {
+
+        fun bind(channel: Channel) {
+            val ctx = binding.root.context
+            val isActive = channel.id == activeChannelId
+            val isFav = favoriteIds.contains(channel.id)
+
+            binding.txtChannelName.text = channel.name
+            binding.txtCategory.text = if (channel.isCustom) "${channel.category} • مضافة" else channel.category
+            binding.txtQualityBadge.text = channel.qualityHint
+            binding.txtAvatar.text = channel.shortCode
+            binding.txtAvatar.textSize = if (channel.shortCode.length >= 4) 11f else 13f
+
+            val badgeColor = runCatching { Color.parseColor(channel.badgeColorHex) }
+                .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_teal_dark))
+            val bgDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 12f * ctx.resources.displayMetrics.density
+                setColor(badgeColor)
+            }
+            binding.txtAvatar.background = bgDrawable
+
+            binding.activeDot.visibility = if (isActive) View.VISIBLE else View.GONE
+            binding.cardChannel.setCardBackgroundColor(
+                ContextCompat.getColor(ctx, if (isActive) R.color.bg_card_active else R.color.bg_surface)
+            )
+            binding.cardChannel.strokeColor = ContextCompat.getColor(
+                ctx, if (isActive) R.color.stroke_active else R.color.stroke_subtle
+            )
+
+            binding.btnFavorite.setImageResource(
+                if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star_outline
+            )
+
+            binding.root.setOnClickListener { onChannelClick(channel) }
+            binding.btnFavorite.setOnClickListener { onFavoriteClick(channel) }
+            binding.root.setOnLongClickListener {
+                if (channel.isCustom) {
+                    onCustomLongClick(channel)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    private object DiffCallback : DiffUtil.ItemCallback<Channel>() {
+        override fun areItemsTheSame(oldItem: Channel, newItem: Channel): Boolean = oldItem.id == newItem.id
+        override fun areContentsTheSame(oldItem: Channel, newItem: Channel): Boolean = oldItem == newItem
+    }
+}
