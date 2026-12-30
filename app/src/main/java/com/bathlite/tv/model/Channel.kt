@@ -13,5 +13,6 @@ data class Channel(
     val rawGroup: String = "",
     val httpReferrer: String? = null,
     val httpUserAgent: String? = null,
-    val sourceUrl: String = ""
+    val sourceUrl: String = "",
+    val tvgId: String = ""
 )

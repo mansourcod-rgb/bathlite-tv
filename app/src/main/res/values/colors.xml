@@ -1,31 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_obsidian">#0A0F1A</color>
-    <color name="bg_surface">#121927</color>
-    <color name="bg_surface_elevated">#1A2438</color>
-    <color name="bg_card_active">#112A33</color>
-    <color name="stroke_subtle">#233047</color>
+    <!-- Deep Cinema Obsidian Palette -->
+    <color name="bg_obsidian">#070B14</color>
+    <color name="bg_surface">#0F1726</color>
+    <color name="bg_surface_elevated">#162136</color>
+    <color name="bg_surface_soft">#121C2F</color>
+    <color name="bg_card_active">#0D2B2F</color>
+    <color name="stroke_subtle">#1F2D45</color>
+    <color name="stroke_elevated">#2B3E5E</color>
     <color name="stroke_active">#14B8A6</color>
 
+    <!-- Brand & Functional Accents -->
     <color name="accent_teal">#14B8A6</color>
     <color name="accent_teal_dark">#0D9488</color>
-    <color name="accent_teal_soft">#1E2E3B</color>
+    <color name="accent_teal_soft">#133036</color>
+    <color name="accent_gold">#FBBF24</color>
     <color name="accent_amber">#F59E0B</color>
     <color name="accent_amber_soft">#2E2311</color>
     <color name="accent_blue">#38BDF8</color>
+    <color name="accent_blue_soft">#11283D</color>
+    <color name="accent_emerald">#10B981</color>
+    <color name="accent_coral">#F43F5E</color>
     <color name="accent_red">#EF4444</color>
     <color name="accent_green">#22C55E</color>
+    <color name="accent_orange">#FB923C</color>
 
-    <color name="rank_gold">#F59E0B</color>
+    <!-- Podium Medals -->
+    <color name="rank_gold">#FBBF24</color>
+    <color name="rank_gold_soft">#2D2411</color>
     <color name="rank_silver">#CBD5E1</color>
+    <color name="rank_silver_soft">#1F2A3A</color>
     <color name="rank_bronze">#D97706</color>
-    <color name="rank_default">#334155</color>
+    <color name="rank_bronze_soft">#2C1F12</color>
+    <color name="rank_default">#2A3A54</color>
 
-    <color name="text_primary">#F1F5F9</color>
+    <!-- Typography -->
+    <color name="text_primary">#F8FAFC</color>
     <color name="text_secondary">#94A3B8</color>
     <color name="text_muted">#64748B</color>
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
-    <color name="scrim_dark">#CC0A0F1A</color>
+    <color name="scrim_dark">#CC070B14</color>
     <color name="scrim_overlay">#99000000</color>
 </resources>

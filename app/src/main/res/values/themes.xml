@@ -3,7 +3,7 @@
     <style name="Theme.BathLite" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent_teal</item>
         <item name="colorOnPrimary">@color/bg_obsidian</item>
-        <item name="colorSecondary">@color/accent_amber</item>
+        <item name="colorSecondary">@color/accent_gold</item>
         <item name="colorSurface">@color/bg_surface</item>
         <item name="colorOnSurface">@color/text_primary</item>
         <item name="android:colorBackground">@color/bg_obsidian</item>
@@ -18,7 +18,7 @@
         <item name="colorSurface">@color/bg_surface_elevated</item>
         <item name="colorOnSurface">@color/text_primary</item>
         <item name="colorPrimary">@color/accent_teal</item>
-        <item name="android:backgroundDimAmount">0.7</item>
+        <item name="android:backgroundDimAmount">0.72</item>
     </style>
 
     <style name="BathLite.Chip" parent="Widget.Material3.Chip.Filter">
@@ -28,7 +28,14 @@
         <item name="android:textColor">@color/chip_text_selector</item>
         <item name="checkedIconVisible">false</item>
         <item name="chipCornerRadius">20dp</item>
-        <item name="chipMinHeight">34dp</item>
-        <item name="android:textSize">12sp</item>
+        <item name="chipMinHeight">32dp</item>
+        <item name="android:textSize">11.5sp</item>
+    </style>
+
+    <style name="BathLite.Chip.Compact" parent="BathLite.Chip">
+        <item name="chipMinHeight">28dp</item>
+        <item name="android:textSize">11sp</item>
+        <item name="chipStartPadding">8dp</item>
+        <item name="chipEndPadding">8dp</item>
     </style>
 </resources>

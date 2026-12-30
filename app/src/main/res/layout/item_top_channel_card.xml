@@ -2,11 +2,11 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/cardTopChannel"
-    android:layout_width="156dp"
+    android:layout_width="164dp"
     android:layout_height="wrap_content"
     android:layout_marginEnd="10dp"
     app:cardBackgroundColor="@color/bg_surface"
-    app:cardCornerRadius="14dp"
+    app:cardCornerRadius="15dp"
     app:cardElevation="0dp"
     app:strokeColor="@color/stroke_subtle"
     app:strokeWidth="1dp">
@@ -15,9 +15,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:padding="11dp">
 
-        <!-- Top Row: Rank Badge + Live Dot + Favorite -->
+        <!-- Top Row: Rank Badge + Origin Pill + Live Dot + Favorite -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -36,14 +36,29 @@
                 android:text="#1"
                 android:textColor="@color/bg_obsidian"
                 android:textDirection="ltr"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/txtTopOriginPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:background="@drawable/bg_origin_pill_ar"
+                android:paddingStart="6dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="2dp"
+                android:text="@string/badge_origin_arabic"
+                android:textColor="@color/accent_teal"
+                android:textSize="9sp"
                 android:textStyle="bold" />
 
             <View
                 android:id="@+id/activeDotTop"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:layout_marginStart="6dp"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginStart="5dp"
                 android:background="@drawable/bg_live_dot"
                 android:visibility="gone" />
 
@@ -54,11 +69,11 @@
 
             <ImageButton
                 android:id="@+id/btnTopFavorite"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/cat_favorites"
-                android:padding="4dp"
+                android:padding="3dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_star_outline" />
         </LinearLayout>
@@ -67,7 +82,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="9dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -78,7 +93,7 @@
                 android:background="@drawable/bg_avatar"
                 android:gravity="center"
                 android:textColor="@color/white"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -96,7 +111,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Category/Country + Watch Metric -->
+        <!-- Category & Country -->
         <TextView
             android:id="@+id/txtTopMeta"
             android:layout_width="match_parent"
@@ -107,6 +122,18 @@
             android:textColor="@color/text_secondary"
             android:textSize="10sp" />
 
+        <!-- Global Popularity Progress Bar -->
+        <ProgressBar
+            android:id="@+id/progressGlobalScore"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="7dp"
+            android:max="100"
+            android:progress="85"
+            android:progressDrawable="@drawable/bg_score_progress" />
+
+        <!-- Global Tier + Score Number -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -119,17 +146,22 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@drawable/bg_pill_dark"
                 android:ellipsize="end"
-                android:gravity="center_vertical"
                 android:maxLines="1"
-                android:paddingStart="7dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="7dp"
-                android:paddingBottom="2dp"
                 android:text="@string/badge_popular"
+                android:textColor="@color/text_secondary"
+                android:textSize="9.5sp" />
+
+            <TextView
+                android:id="@+id/txtTopScoreValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="99/100"
                 android:textColor="@color/accent_teal"
-                android:textSize="10sp" />
+                android:textDirection="ltr"
+                android:textSize="10sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

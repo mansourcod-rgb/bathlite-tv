@@ -62,7 +62,7 @@ class ChannelRepository(context: Context) {
         db.rawQuery(
             """
             SELECT id, name, url, category, short_code, badge_color, quality_hint,
-                   country_code, raw_group, http_referrer, http_user_agent, source_url
+                   country_code, raw_group, http_referrer, http_user_agent, source_url, tvg_id
             FROM $TABLE_CHANNELS
             ORDER BY rowid ASC
             """.trimIndent(),
@@ -83,7 +83,8 @@ class ChannelRepository(context: Context) {
                         rawGroup = c.getString(8) ?: "",
                         httpReferrer = c.getString(9),
                         httpUserAgent = c.getString(10),
-                        sourceUrl = c.getString(11) ?: ""
+                        sourceUrl = c.getString(11) ?: "",
+                        tvgId = c.getString(12) ?: ""
                     )
                 )
             }
@@ -134,8 +135,8 @@ class ChannelRepository(context: Context) {
         val sql = """
             INSERT OR IGNORE INTO $TABLE_CHANNELS
             (id, name, url, category, short_code, badge_color, quality_hint,
-             country_code, raw_group, http_referrer, http_user_agent, source_url)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             country_code, raw_group, http_referrer, http_user_agent, source_url, tvg_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
         val stmt = db.compileStatement(sql)
         var added = 0
@@ -155,6 +156,7 @@ class ChannelRepository(context: Context) {
                 if (ch.httpReferrer != null) stmt.bindString(10, ch.httpReferrer) else stmt.bindNull(10)
                 if (ch.httpUserAgent != null) stmt.bindString(11, ch.httpUserAgent) else stmt.bindNull(11)
                 stmt.bindString(12, overrideSourceUrl ?: ch.sourceUrl)
+                stmt.bindString(13, ch.tvgId)
                 if (stmt.executeInsert() != -1L) {
                     added++
                 }
@@ -359,7 +361,8 @@ class ChannelRepository(context: Context) {
                     raw_group TEXT NOT NULL DEFAULT '',
                     http_referrer TEXT,
                     http_user_agent TEXT,
-                    source_url TEXT NOT NULL DEFAULT ''
+                    source_url TEXT NOT NULL DEFAULT '',
+                    tvg_id TEXT NOT NULL DEFAULT ''
                 )
                 """.trimIndent()
             )
@@ -373,6 +376,11 @@ class ChannelRepository(context: Context) {
             onCreate(db)
             if (oldVersion < 2) {
                 createStatsTable(db)
+            }
+            if (oldVersion < 3) {
+                runCatching {
+                    db.execSQL("ALTER TABLE $TABLE_CHANNELS ADD COLUMN tvg_id TEXT NOT NULL DEFAULT ''")
+                }
             }
         }
 
@@ -399,7 +407,7 @@ class ChannelRepository(context: Context) {
         private const val KEY_LAST_CHANNEL = "last_channel_id"
 
         private const val DB_NAME = "bathlite_channels.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
         private const val TABLE_CHANNELS = "custom_channels"
         private const val TABLE_STATS = "channel_stats"
     }

@@ -10,9 +10,34 @@ enum class ChannelOrigin {
     FOREIGN
 }
 
+enum class SortMode {
+    GLOBAL_POPULAR,
+    PERSONAL_HISTORY,
+    DEFAULT_ORDER
+}
+
 /**
- * Classifies channels as Arabic or Foreign and ranks them using local watch history
- * first, falling back to a curated popularity index so top lists are immediately useful.
+ * A channel paired with its computed worldwide popularity metadata.
+ */
+data class RankedChannel(
+    val channel: Channel,
+    val globalRank: Int,
+    val globalScore: Int,
+    val isArabic: Boolean,
+    val matchedBrand: GlobalRankEntry?
+) {
+    val tierLabelAr: String
+        get() = matchedBrand?.tierLabelAr ?: when {
+            globalScore >= 30 -> "بث مباشر متاح"
+            else -> "قناة مفتوحة"
+        }
+}
+
+/**
+ * Classifies channels as Arabic or Foreign and ranks them strictly by worldwide
+ * global viewership/popularity via [GlobalChannelRankings].
+ *
+ * Personal user watch history is only used when explicitly requested via [SortMode.PERSONAL_HISTORY].
  */
 object ChannelPopularity {
 
@@ -23,7 +48,6 @@ object ChannelPopularity {
     )
 
     val categoryDisplayOrder: List<String> = listOf(
-        "الجزائر",
         "أخبار",
         "رياضة",
         "أفلام ومسلسلات",
@@ -32,180 +56,70 @@ object ChannelPopularity {
         "وثائقيات",
         "موسيقى",
         "منوعات",
+        "الجزائر",
         "مخصصة"
     )
 
     private val arabicBrandKeywords = listOf(
-        "arabic", "arabia", "arabiy", "arabi", "alaraby", "al araby",
         "al jazeera", "aljazeera", "al arabiya", "alarabiya", "al hadath", "alhadath",
         "asharq", "sky news arabia", "bbc arabic", "france 24 ar", "f24 ar", "dw ar",
-        "rt ar", "trt arabi", "al24", "ennahar", "echorouk", "el bilad", "elbilad",
-        "el heddaf", "elheddaf", "samira tv", "mbc", "rotana", "spacetoon", "bein",
-        "cnbc arabia", "iqraa", "almajd", "alresalah", "almanar", "almayadeen",
-        "alghad", "alhurra", "alsharqiya", "dubai tv", "abu dhabi", "qatar tv",
-        "jordan tv", "palestine tv", "nile ", "dmc ", "cbc egypt", "alhayat",
-        "sada el balad", "medi1", "al aoula", "nessma", "hannibal", "wataniya",
-        "carthage", "hiwar", "almagharibia", "sahara 24", "sahara24", "quran"
+        "rt ar", "trt arabi", "cgtn arabic", "al24", "ennahar", "echorouk", "el bilad",
+        "elbilad", "el heddaf", "elheddaf", "samira tv", "mbc", "rotana", "spacetoon",
+        "cnbc arabia", "cnbc arabiya", "iqraa", "almajd", "alresalah", "almanar",
+        "almayadeen", "alghad", "alhurra", "alsharqiya", "dubai tv", "dubai sports",
+        "abu dhabi", "qatar tv", "jordan tv", "palestine tv", "nile ", "dmc ",
+        "cbc egypt", "alhayat", "sada el balad", "medi1", "al aoula", "nessma",
+        "hannibal", "wataniya", "watania", "carthage", "hiwar", "almagharibia",
+        "sahara 24", "sahara24", "quran", "makkah", "sunnah", "alkass", "al kass",
+        "toyor al janah", "karameesh", "mazzika", "roya tv", "majid", "arryadia",
+        "al iraqiya", "al sumaria", "lbci", "mtv lebanon", "ontime sports", "ssc "
+    )
+
+    private val explicitArabicEditionMarkers = listOf(
+        "arabic", "arabiya", "arabia", "عربية", "عربي", "العربية", "بالعربية"
     )
 
     private val explicitForeignLanguageMarkers = listOf(
         "english", "français", "francais", "french", "español", "espanol",
         "spanish", "deutsch", "german", "russian", "italiano", "italian",
         "português", "portugues", "turkish", "farsi", "persian", "hindi", "urdu",
-        "chinese", "japanese", "korean", "ukrainian", "polish"
-    )
-
-    private val curatedArabicScores: List<Pair<String, Int>> = listOf(
-        "al_jazeera" to 100,
-        "الجزيرة" to 98,
-        "al jazeera" to 96,
-        "aljazeera" to 96,
-        "al_arabiya" to 95,
-        "العربية" to 94,
-        "al arabiya" to 92,
-        "alarabiya" to 92,
-        "al_hadath" to 90,
-        "الحدث" to 89,
-        "al hadath" to 88,
-        "sky_news_ar" to 87,
-        "سكاي نيوز" to 86,
-        "sky news arabia" to 85,
-        "asharq_news" to 84,
-        "الشرق" to 83,
-        "asharq" to 82,
-        "al24_news" to 81,
-        "al24" to 80,
-        "bbc arabic" to 79,
-        "mbc 1" to 78,
-        "mbc1" to 78,
-        "mbc 2" to 77,
-        "mbc action" to 76,
-        "mbc" to 74,
-        "bein" to 73,
-        "france24_ar" to 72,
-        "فرانس 24" to 72,
-        "dw_arabic" to 70,
-        "dw عربية" to 70,
-        "al_araby_1" to 69,
-        "التلفزيون العربي" to 68,
-        "rt_arabic" to 67,
-        "rt عربية" to 67,
-        "echorouk" to 66,
-        "ennahar" to 65,
-        "entv" to 64,
-        "el bilad" to 63,
-        "elheddaf" to 62,
-        "samira" to 61,
-        "rotana" to 60,
-        "spacetoon" to 59,
-        "القرآن" to 58,
-        "quran" to 57,
-        "مكة" to 56,
-        "makkah" to 56,
-        "al_araby_2" to 55,
-        "العربي 2" to 55,
-        "sahara_24" to 52,
-        "sharjah_quran" to 50,
-        "dubai tv" to 49,
-        "abu dhabi" to 48,
-        "qatar tv" to 47,
-        "2m" to 46,
-        "al aoula" to 45,
-        "medi1" to 44,
-        "nessma" to 43,
-        "wataniya" to 42,
-        "hannibal" to 41,
-        "dmc" to 40,
-        "on e" to 39,
-        "cbc" to 38,
-        "alhayat" to 37,
-        "alghad" to 36,
-        "cnbc arabia" to 35,
-        "trt arabi" to 34
-    )
-
-    private val curatedForeignScores: List<Pair<String, Int>> = listOf(
-        "bbc news" to 100,
-        "bbc world" to 99,
-        "bbc one" to 95,
-        "cnn" to 97,
-        "euronews" to 94,
-        "sky news" to 93,
-        "france 24" to 92,
-        "al jazeera english" to 91,
-        "dw " to 90,
-        "deutsche welle" to 90,
-        "nhk world" to 89,
-        "bloomberg" to 88,
-        "cnbc" to 87,
-        "trt world" to 86,
-        "fox news" to 85,
-        "abc news" to 84,
-        "cbs news" to 83,
-        "nbc news" to 82,
-        "msnbc" to 81,
-        "cgtn" to 80,
-        "nasa" to 79,
-        "tf1" to 78,
-        "france 2" to 77,
-        "arte" to 76,
-        "rai 1" to 75,
-        "rai news" to 74,
-        "rtve" to 73,
-        "tv5monde" to 72,
-        "tv5 monde" to 72,
-        "eurosport" to 71,
-        "espn" to 70,
-        "fox sports" to 69,
-        "national geographic" to 68,
-        "nat geo" to 68,
-        "discovery" to 67,
-        "history" to 66,
-        "mtv" to 65,
-        "cartoon network" to 64,
-        "nickelodeon" to 63,
-        "disney" to 62,
-        "hbo" to 61,
-        "canal+" to 60,
-        "zdf" to 59,
-        "ard" to 58,
-        "wdr" to 57,
-        "bfm" to 56,
-        "lci" to 55,
-        "cnews" to 54,
-        "itv" to 53,
-        "channel 4" to 52,
-        "rt " to 51,
-        "red bull" to 50,
-        "fashion tv" to 49
+        "chinese", "japanese", "korean", "ukrainian", "polish", "dutch"
     )
 
     fun isArabic(channel: Channel): Boolean {
         val code = channel.countryCode.trim().uppercase(Locale.ROOT)
         val nameLower = channel.name.lowercase(Locale.ROOT)
         val groupLower = channel.rawGroup.lowercase(Locale.ROOT)
+        val tvgLower = channel.tvgId.lowercase(Locale.ROOT)
 
-        // Channels explicitly labeled with Arabic script are Arabic.
+        // 1. Explicit foreign-language editions (e.g. "Al Jazeera English", "Al Arabiya English",
+        //    "France 24 French") MUST be classified as Foreign even if from an Arab country or brand.
+        if (explicitForeignLanguageMarkers.any {
+                nameLower.contains(it) || tvgLower.contains("@$it")
+            }
+        ) {
+            return false
+        }
+
+        // 2. Channels explicitly written in Arabic script are Arabic.
         if (containsArabicScript(channel.name) || containsArabicScript(channel.rawGroup)) {
             return true
         }
 
-        // Explicitly labeled Arabic-language international broadcasts.
-        if (nameLower.contains("arabic") || nameLower.contains("arabia") ||
-            nameLower.contains("arabi") || groupLower.contains("arab")
+        // 3. Explicitly labeled Arabic-language international broadcasts (e.g. "BBC Arabic", "DW Arabic").
+        if (explicitArabicEditionMarkers.any {
+                nameLower.contains(it) || tvgLower.contains("@arabic")
+            } || groupLower.contains("arab")
         ) {
             return true
         }
 
-        // Explicitly foreign-language editions (e.g. "Al Jazeera English") belong to foreign.
-        if (explicitForeignLanguageMarkers.any { nameLower.contains(it) }) {
-            return false
-        }
-
+        // 4. Arab League country code.
         if (code in arabCountryCodes) {
             return true
         }
 
+        // 5. Known Arabic preset playlists.
         if (channel.sourceUrl == DefaultChannels.PRESET_AR_URL ||
             channel.sourceUrl == DefaultChannels.PRESET_DZ_URL ||
             channel.sourceUrl == DefaultChannels.PRESET_NEWS_URL
@@ -213,6 +127,7 @@ object ChannelPopularity {
             return true
         }
 
+        // 6. Known pan-Arab brand keywords.
         return arabicBrandKeywords.any { nameLower.contains(it) || groupLower.contains(it) }
     }
 
@@ -224,27 +139,89 @@ object ChannelPopularity {
         }
     }
 
-    fun curatedPopularityScore(channel: Channel, arabic: Boolean = isArabic(channel)): Int {
-        val idLower = channel.id.lowercase(Locale.ROOT)
-        val nameLower = channel.name.lowercase(Locale.ROOT)
-        val table = if (arabic) curatedArabicScores else curatedForeignScores
-        for ((key, score) in table) {
-            if (idLower == key || nameLower.contains(key)) {
-                return score
-            }
-        }
-        // Small tie-breaker for Maghreb/Arab defaults or clean HLS feeds
-        val qualityBonus = when {
-            channel.qualityHint.contains("240") || channel.qualityHint.contains("360") -> 6
-            channel.qualityHint.equals("HLS", ignoreCase = true) -> 4
-            channel.qualityHint.equals("DASH", ignoreCase = true) -> 3
-            else -> 1
-        }
-        val regionBonus = if (channel.countryCode.equals("DZ", ignoreCase = true)) 12 else 0
-        return qualityBonus + regionBonus
+    fun globalPopularityScore(channel: Channel, arabic: Boolean = isArabic(channel)): Int {
+        return GlobalChannelRankings.scoreFor(channel, arabic)
     }
 
-    fun sortByPopularity(
+    /**
+     * Ranks channels strictly by worldwide popularity/viewership (GlobalChannelRankings).
+     * Never considers the app user's local watch history, favorites, or country.
+     *
+     * When [deduplicateBrands] is true, multiple streams of the same network (e.g. SD/HD/regional
+     * mirrors) collapse to the single best playable stream so Top-N charts stay diverse.
+     */
+    fun rankByGlobalPopularity(
+        channels: List<Channel>,
+        deduplicateBrands: Boolean = false,
+        limit: Int = Int.MAX_VALUE
+    ): List<RankedChannel> {
+        if (channels.isEmpty()) return emptyList()
+
+        // Precompute match & score once per channel for fast sorting across 10,000+ rows.
+        data class Candidate(
+            val channel: Channel,
+            val arabic: Boolean,
+            val matched: GlobalRankEntry?,
+            val score: Int,
+            val streamQualityRank: Int
+        )
+
+        val candidates = ArrayList<Candidate>(channels.size)
+        for (ch in channels) {
+            val arabic = isArabic(ch)
+            val matched = GlobalChannelRankings.match(ch, arabic)
+            val score = matched?.score ?: GlobalChannelRankings.scoreFor(ch, arabic)
+            val streamRank = computeStreamPreferenceRank(ch)
+            candidates.add(Candidate(ch, arabic, matched?.entry, score, streamRank))
+        }
+
+        candidates.sortWith(
+            compareByDescending<Candidate> { it.score }
+                .thenByDescending { it.matched != null }
+                .thenByDescending { it.streamQualityRank }
+                .thenBy { it.channel.name.lowercase(Locale.ROOT) }
+        )
+
+        val results = ArrayList<RankedChannel>(minOf(candidates.size, limit))
+        val seenBrands = if (deduplicateBrands) HashSet<String>(64) else null
+        var rank = 1
+        for (c in candidates) {
+            if (seenBrands != null) {
+                val brandKey = c.matched?.canonicalId
+                    ?: GlobalChannelRankings.normalizeNameForMatching(c.channel.name)
+                if (brandKey.isNotEmpty() && !seenBrands.add(brandKey)) {
+                    continue
+                }
+            }
+            results.add(
+                RankedChannel(
+                    channel = c.channel,
+                    globalRank = rank++,
+                    globalScore = c.score,
+                    isArabic = c.arabic,
+                    matchedBrand = c.matched
+                )
+            )
+            if (results.size >= limit) break
+        }
+        return results
+    }
+
+    /**
+     * Convenience helper returning just the sorted [Channel] list by global popularity.
+     */
+    fun sortByGlobalPopularity(
+        channels: List<Channel>,
+        deduplicateBrands: Boolean = false
+    ): List<Channel> {
+        return rankByGlobalPopularity(channels, deduplicateBrands).map { it.channel }
+    }
+
+    /**
+     * Sorts channels explicitly by the individual app user's local watch history.
+     * Only called when the user deliberately selects "سجلي الشخصي" in the All Channels tab.
+     */
+    fun sortByPersonalHistory(
         channels: List<Channel>,
         statsMap: Map<String, ChannelStats>,
         favoriteIds: Set<String>
@@ -254,10 +231,30 @@ object ChannelPopularity {
             compareByDescending<Channel> { statsMap[it.id]?.hasHistory == true }
                 .thenByDescending { statsMap[it.id]?.watchScore ?: 0L }
                 .thenByDescending { statsMap[it.id]?.lastWatchedAt ?: 0L }
-                .thenByDescending { curatedPopularityScore(it) }
                 .thenByDescending { if (favoriteIds.contains(it.id)) 1 else 0 }
+                .thenByDescending { globalPopularityScore(it) }
                 .thenBy { it.name.lowercase(Locale.ROOT) }
         )
+    }
+
+    /**
+     * Prefers non-geo-blocked, 24/7, adaptive HLS streams (especially default curated streams)
+     * when picking the representative stream for a deduplicated global network.
+     */
+    private fun computeStreamPreferenceRank(channel: Channel): Int {
+        var score = 0
+        if (!channel.isCustom) score += 20
+        val nameLower = channel.name.lowercase(Locale.ROOT)
+        if (!nameLower.contains("geo-blocked")) score += 10
+        if (!nameLower.contains("not 24/7")) score += 8
+        score += when {
+            channel.qualityHint.contains("240") || channel.qualityHint.contains("360") -> 6
+            channel.qualityHint.equals("HLS", ignoreCase = true) -> 5
+            channel.qualityHint.equals("DASH", ignoreCase = true) -> 4
+            channel.qualityHint.equals("TS", ignoreCase = true) -> 2
+            else -> 1
+        }
+        return score
     }
 
     fun sortCategories(categories: Collection<String>): List<String> {
@@ -271,6 +268,23 @@ object ChannelPopularity {
                 else -> a.compareTo(b)
             }
         }
+    }
+
+    /**
+     * Maps any channel into its effective browse category for global category rankings.
+     * Note: Algerian default channels keep their "الجزائر" tab in search, while in global
+     * category rankings we also recognize e.g. AL24 News under "أخبار" so categories are accurate.
+     */
+    fun effectiveGlobalCategory(channel: Channel): String {
+        val arabic = isArabic(channel)
+        val matched = GlobalChannelRankings.match(channel, arabic)
+        if (channel.category.isNotBlank() && channel.category != "الجزائر" && channel.category != "مخصصة") {
+            return channel.category
+        }
+        if (matched != null) {
+            return matched.entry.primaryCategory
+        }
+        return channel.category.ifBlank { "منوعات" }
     }
 
     private fun containsArabicScript(text: String): Boolean {

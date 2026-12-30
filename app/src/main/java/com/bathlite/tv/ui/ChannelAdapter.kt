@@ -10,6 +10,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bathlite.tv.R
+import com.bathlite.tv.data.ChannelPopularity
+import com.bathlite.tv.data.CountryNames
+import com.bathlite.tv.data.SortMode
 import com.bathlite.tv.databinding.ItemChannelBinding
 import com.bathlite.tv.model.Channel
 import com.bathlite.tv.model.ChannelStats
@@ -30,8 +33,18 @@ class ChannelAdapter(
             }
         }
 
+    var sortMode: SortMode = SortMode.GLOBAL_POPULAR
+        set(value) {
+            if (field != value) {
+                field = value
+                notifyDataSetChanged()
+            }
+        }
+
     private var favoriteIds: Set<String> = emptySet()
     private var statsMap: Map<String, ChannelStats> = emptyMap()
+    private var globalScores: Map<String, Int> = emptyMap()
+    private var originMap: Map<String, Boolean> = emptyMap()
 
     fun setFavorites(newFavorites: Set<String>) {
         if (favoriteIds != newFavorites) {
@@ -42,16 +55,25 @@ class ChannelAdapter(
 
     fun setStats(newStats: Map<String, ChannelStats>) {
         statsMap = newStats
-        notifyDataSetChanged()
+        if (sortMode == SortMode.PERSONAL_HISTORY) {
+            notifyDataSetChanged()
+        }
     }
 
     fun updateStat(channelId: String, newStats: Map<String, ChannelStats>) {
         statsMap = newStats
-        notifyById(channelId)
+        if (sortMode == SortMode.PERSONAL_HISTORY) {
+            notifyById(channelId)
+        }
+    }
+
+    fun setGlobalMetadata(scores: Map<String, Int>, origins: Map<String, Boolean>) {
+        globalScores = scores
+        originMap = origins
     }
 
     /**
-     * Updates a single channel's favorite icon without invalidating all 11,000+ rows.
+     * Updates a single channel's favorite icon without invalidating all 10,000+ rows.
      */
     fun updateFavorite(channelId: String, newFavorites: Set<String>) {
         favoriteIds = newFavorites
@@ -70,7 +92,7 @@ class ChannelAdapter(
     }
 
     override fun onBindViewHolder(holder: ChannelViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(getItem(position), position + 1)
     }
 
     inner class ChannelViewHolder(
@@ -79,35 +101,80 @@ class ChannelAdapter(
 
         private val avatarBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 12f * binding.root.resources.displayMetrics.density
+            cornerRadius = 11f * binding.root.resources.displayMetrics.density
         }
 
         init {
             binding.txtAvatar.background = avatarBg
         }
 
-        fun bind(channel: Channel) {
+        fun bind(channel: Channel, rankPos: Int) {
             val ctx = binding.root.context
             val isActive = channel.id == activeChannelId
             val isFav = favoriteIds.contains(channel.id)
+            val isArabic = originMap[channel.id] ?: ChannelPopularity.isArabic(channel)
+            val globalScore = globalScores[channel.id] ?: ChannelPopularity.globalPopularityScore(channel, isArabic)
             val stats = statsMap[channel.id]
+
+            // Rank column shown when sorted by worldwide popularity
+            if (sortMode == SortMode.GLOBAL_POPULAR) {
+                binding.txtListRank.visibility = View.VISIBLE
+                binding.txtListRank.text = "#$rankPos"
+                binding.txtListRank.setTextColor(
+                    ContextCompat.getColor(
+                        ctx,
+                        when (rankPos) {
+                            1 -> R.color.rank_gold
+                            2 -> R.color.rank_silver
+                            3 -> R.color.rank_bronze
+                            else -> R.color.text_muted
+                        }
+                    )
+                )
+            } else {
+                binding.txtListRank.visibility = View.GONE
+            }
+
+            // Origin badge (Arabic / Foreign)
+            if (isArabic) {
+                binding.txtOriginBadge.text = ctx.getString(R.string.badge_origin_arabic)
+                binding.txtOriginBadge.setBackgroundResource(R.drawable.bg_origin_pill_ar)
+                binding.txtOriginBadge.setTextColor(ContextCompat.getColor(ctx, R.color.accent_teal))
+            } else {
+                binding.txtOriginBadge.text = ctx.getString(R.string.badge_origin_foreign)
+                binding.txtOriginBadge.setBackgroundResource(R.drawable.bg_origin_pill_foreign)
+                binding.txtOriginBadge.setTextColor(ContextCompat.getColor(ctx, R.color.accent_blue))
+            }
 
             binding.txtChannelName.text = channel.name
             val metaParts = buildList {
                 add(channel.category)
-                if (channel.countryCode.isNotEmpty()) add(channel.countryCode)
-                if (channel.isCustom) add("مضافة")
+                if (channel.countryCode.isNotEmpty()) {
+                    add(CountryNames.displayName(channel.countryCode))
+                }
+                if (channel.isCustom && channel.sourceUrl.isBlank()) add("مضافة")
             }
             binding.txtCategory.text = metaParts.joinToString(" • ")
             binding.txtQualityBadge.text = channel.qualityHint
-            if (stats != null && stats.hasHistory) {
+
+            // Show Global Score ONLY in Global mode (for recognized global networks >= 45)
+            if (sortMode == SortMode.GLOBAL_POPULAR && globalScore >= 45) {
+                binding.txtGlobalScoreBadge.text = ctx.getString(R.string.badge_global_score, globalScore)
+                binding.txtGlobalScoreBadge.visibility = View.VISIBLE
+            } else {
+                binding.txtGlobalScoreBadge.visibility = View.GONE
+            }
+
+            // Show personal watch history badge ONLY when user selects "سجلي"
+            if (sortMode == SortMode.PERSONAL_HISTORY && stats != null && stats.hasHistory) {
                 binding.txtWatchBadge.text = stats.formatCompactBadge()
                 binding.txtWatchBadge.visibility = View.VISIBLE
             } else {
                 binding.txtWatchBadge.visibility = View.GONE
             }
+
             binding.txtAvatar.text = channel.shortCode
-            binding.txtAvatar.textSize = if (channel.shortCode.length >= 4) 11f else 13f
+            binding.txtAvatar.textSize = if (channel.shortCode.length >= 4) 10.5f else 12.5f
 
             val badgeColor = runCatching { Color.parseColor(channel.badgeColorHex) }
                 .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_teal_dark))

@@ -10,28 +10,26 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bathlite.tv.R
+import com.bathlite.tv.data.CountryNames
+import com.bathlite.tv.data.RankedChannel
 import com.bathlite.tv.databinding.ItemTopChannelCardBinding
 import com.bathlite.tv.model.Channel
-import com.bathlite.tv.model.ChannelStats
 
 class TopChannelCardAdapter(
     private val onChannelClick: (Channel) -> Unit,
     private val onFavoriteClick: (Channel) -> Unit,
     private val onCustomLongClick: (Channel) -> Unit
-) : ListAdapter<Channel, TopChannelCardAdapter.CardViewHolder>(DiffCallback) {
+) : ListAdapter<RankedChannel, TopChannelCardAdapter.CardViewHolder>(DiffCallback) {
 
     var activeChannelId: String? = null
     var favoriteIds: Set<String> = emptySet()
-    var statsMap: Map<String, ChannelStats> = emptyMap()
 
     fun updateState(
         activeId: String?,
-        favorites: Set<String>,
-        stats: Map<String, ChannelStats>
+        favorites: Set<String>
     ) {
         activeChannelId = activeId
         favoriteIds = favorites
-        statsMap = stats
         notifyDataSetChanged()
     }
 
@@ -45,7 +43,7 @@ class TopChannelCardAdapter(
     }
 
     override fun onBindViewHolder(holder: CardViewHolder, position: Int) {
-        holder.bind(getItem(position), position + 1)
+        holder.bind(getItem(position))
     }
 
     inner class CardViewHolder(
@@ -67,11 +65,12 @@ class TopChannelCardAdapter(
             binding.txtRankBadge.background = rankBg
         }
 
-        fun bind(channel: Channel, rank: Int) {
+        fun bind(ranked: RankedChannel) {
             val ctx = binding.root.context
+            val channel = ranked.channel
+            val rank = ranked.globalRank
             val isActive = channel.id == activeChannelId
             val isFav = favoriteIds.contains(channel.id)
-            val stats = statsMap[channel.id]
 
             binding.txtRankBadge.text = "#$rank"
             val rankColor = ContextCompat.getColor(
@@ -88,27 +87,44 @@ class TopChannelCardAdapter(
                 ContextCompat.getColor(ctx, if (rank <= 3) R.color.bg_obsidian else R.color.text_primary)
             )
 
+            // Origin pill (Arabic vs Foreign)
+            if (ranked.isArabic) {
+                binding.txtTopOriginPill.text = ctx.getString(R.string.badge_origin_arabic)
+                binding.txtTopOriginPill.setBackgroundResource(R.drawable.bg_origin_pill_ar)
+                binding.txtTopOriginPill.setTextColor(ContextCompat.getColor(ctx, R.color.accent_teal))
+            } else {
+                binding.txtTopOriginPill.text = ctx.getString(R.string.badge_origin_foreign)
+                binding.txtTopOriginPill.setBackgroundResource(R.drawable.bg_origin_pill_foreign)
+                binding.txtTopOriginPill.setTextColor(ContextCompat.getColor(ctx, R.color.accent_blue))
+            }
+
             binding.txtTopChannelName.text = channel.name
             binding.txtTopAvatar.text = channel.shortCode
-            binding.txtTopAvatar.textSize = if (channel.shortCode.length >= 4) 10f else 12f
+            binding.txtTopAvatar.textSize = if (channel.shortCode.length >= 4) 10f else 11.5f
             val badgeColor = runCatching { Color.parseColor(channel.badgeColorHex) }
                 .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_teal_dark))
             avatarBg.setColor(badgeColor)
 
             val metaParts = buildList {
                 add(channel.category)
-                if (channel.countryCode.isNotEmpty()) add(channel.countryCode)
+                if (channel.countryCode.isNotEmpty()) {
+                    add(CountryNames.displayName(channel.countryCode))
+                }
             }
             binding.txtTopMeta.text = metaParts.joinToString(" • ")
 
-            if (stats != null && stats.hasHistory) {
-                binding.txtTopMetricBadge.text = stats.formatCompactBadge()
-                binding.txtTopMetricBadge.setTextColor(ContextCompat.getColor(ctx, R.color.accent_amber))
-            } else {
-                val hint = channel.qualityHint.ifBlank { "HLS" }
-                binding.txtTopMetricBadge.text = "${ctx.getString(R.string.badge_popular)} • $hint"
-                binding.txtTopMetricBadge.setTextColor(ContextCompat.getColor(ctx, R.color.accent_teal))
-            }
+            // Global popularity progress bar & tier (completely independent of user history)
+            binding.progressGlobalScore.progress = ranked.globalScore.coerceIn(5, 100)
+            binding.txtTopMetricBadge.text = ranked.tierLabelAr
+            binding.txtTopScoreValue.text = ctx.getString(R.string.badge_global_score, ranked.globalScore)
+            binding.txtTopScoreValue.setTextColor(
+                ContextCompat.getColor(
+                    ctx,
+                    if (ranked.globalScore >= 90) R.color.accent_gold
+                    else if (ranked.globalScore >= 70) R.color.accent_teal
+                    else R.color.text_secondary
+                )
+            )
 
             binding.activeDotTop.visibility = if (isActive) View.VISIBLE else View.GONE
             binding.cardTopChannel.setCardBackgroundColor(
@@ -135,8 +151,11 @@ class TopChannelCardAdapter(
         }
     }
 
-    private object DiffCallback : DiffUtil.ItemCallback<Channel>() {
-        override fun areItemsTheSame(oldItem: Channel, newItem: Channel): Boolean = oldItem.id == newItem.id
-        override fun areContentsTheSame(oldItem: Channel, newItem: Channel): Boolean = oldItem == newItem
+    private object DiffCallback : DiffUtil.ItemCallback<RankedChannel>() {
+        override fun areItemsTheSame(oldItem: RankedChannel, newItem: RankedChannel): Boolean =
+            oldItem.channel.id == newItem.channel.id
+
+        override fun areContentsTheSame(oldItem: RankedChannel, newItem: RankedChannel): Boolean =
+            oldItem == newItem
     }
 }

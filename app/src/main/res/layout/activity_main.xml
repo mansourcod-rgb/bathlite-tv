@@ -11,45 +11,77 @@
     <LinearLayout
         android:id="@+id/topHeader"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="54dp"
+        android:background="@drawable/bg_header_gradient"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="16dp"
+        android:paddingStart="14dp"
         android:paddingEnd="8dp">
 
         <ImageView
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_signal" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="9dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/app_name"
-                android:textColor="@color/text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_version_pill"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1dp"
+                    android:text="@string/app_version_pill"
+                    android:textColor="@color/accent_teal"
+                    android:textDirection="ltr"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/app_subtitle"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/btnGlobalInfo"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/global_info_title"
+            android:src="@drawable/ic_info"
+            app:tint="@color/accent_gold" />
+
+        <ImageButton
             android:id="@+id/btnBufferSettings"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/buffer_settings_title"
             android:src="@drawable/ic_buffer"
@@ -57,8 +89,8 @@
 
         <ImageButton
             android:id="@+id/btnManageChannels"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/add_menu_title"
             android:src="@drawable/ic_add"
@@ -69,7 +101,7 @@
     <FrameLayout
         android:id="@+id/playerContainer"
         android:layout_width="match_parent"
-        android:layout_height="220dp"
+        android:layout_height="210dp"
         android:background="@color/black"
         android:keepScreenOn="true">
 
@@ -93,8 +125,8 @@
             android:visibility="gone">
 
             <ImageView
-                android:layout_width="52dp"
-                android:layout_height="52dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:contentDescription="@string/mode_audio_only"
                 android:src="@drawable/ic_audio_only"
                 app:tint="@color/accent_teal" />
@@ -105,7 +137,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -114,7 +146,7 @@
                 android:layout_marginTop="4dp"
                 android:text="@string/status_audio_only"
                 android:textColor="@color/accent_teal"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
 
         <!-- Buffering / Reconnecting / Error Overlay -->
@@ -130,8 +162,8 @@
 
             <ProgressBar
                 android:id="@+id/progressBuffering"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:indeterminateTint="@color/accent_teal" />
 
             <TextView
@@ -180,24 +212,24 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="8dp"
-                    android:paddingTop="4dp"
+                    android:paddingTop="3dp"
                     android:paddingEnd="8dp"
-                    android:paddingBottom="4dp">
+                    android:paddingBottom="3dp">
 
                     <View
                         android:id="@+id/liveDot"
-                        android:layout_width="8dp"
-                        android:layout_height="8dp"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
                         android:background="@drawable/bg_live_dot" />
 
                     <TextView
                         android:id="@+id/txtLiveBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
+                        android:layout_marginStart="5dp"
                         android:text="@string/status_live"
                         android:textColor="@color/text_primary"
-                        android:textSize="11sp"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -211,7 +243,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="14sp"
+                    android:textSize="13.5sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -219,14 +251,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_pill_dark"
-                    android:textDirection="ltr"
                     android:paddingStart="8dp"
-                    android:paddingTop="4dp"
+                    android:paddingTop="3dp"
                     android:paddingEnd="8dp"
-                    android:paddingBottom="4dp"
+                    android:paddingBottom="3dp"
                     android:text="--"
                     android:textColor="@color/accent_teal"
-                    android:textSize="11sp" />
+                    android:textDirection="ltr"
+                    android:textSize="10.5sp" />
             </LinearLayout>
 
             <!-- Center Controls -->
@@ -239,31 +271,31 @@
 
                 <ImageButton
                     android:id="@+id/btnPrevChannel"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="@drawable/bg_circle_btn"
                     android:contentDescription="Prev"
-                    android:padding="8dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_chevron_right" />
 
                 <ImageButton
                     android:id="@+id/btnPlayPause"
-                    android:layout_width="54dp"
-                    android:layout_height="54dp"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
                     android:layout_marginStart="20dp"
                     android:layout_marginEnd="20dp"
                     android:background="@drawable/bg_circle_btn"
                     android:contentDescription="Play/Pause"
-                    android:padding="12dp"
+                    android:padding="11dp"
                     android:src="@drawable/ic_pause" />
 
                 <ImageButton
                     android:id="@+id/btnNextChannel"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="@drawable/bg_circle_btn"
                     android:contentDescription="Next"
-                    android:padding="8dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_chevron_left" />
             </LinearLayout>
 
@@ -279,16 +311,16 @@
 
                 <ImageButton
                     android:id="@+id/btnMute"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Mute"
                     android:src="@drawable/ic_volume_on" />
 
                 <ImageButton
                     android:id="@+id/btnReloadStream"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/btn_retry"
                     android:src="@drawable/ic_refresh" />
@@ -304,20 +336,20 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
                     android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="10.5sp" />
 
                 <ImageButton
                     android:id="@+id/btnQualityPicker"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/quality_dialog_title"
                     android:src="@drawable/ic_tune" />
 
                 <ImageButton
                     android:id="@+id/btnFullscreen"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Fullscreen"
                     android:src="@drawable/ic_fullscreen" />
@@ -333,7 +365,7 @@
         android:layout_weight="1"
         android:orientation="vertical">
 
-        <!-- Low-Bandwidth Mode Quick Strip -->
+        <!-- Now Playing + Low-Bandwidth Mode Quick Strip -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -342,7 +374,7 @@
             android:paddingStart="12dp"
             android:paddingTop="8dp"
             android:paddingEnd="12dp"
-            android:paddingBottom="8dp">
+            android:paddingBottom="7dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -358,21 +390,38 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="@color/text_primary"
-                    android:textSize="14sp"
+                    android:textSize="13.5sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtNowPlayingGlobalBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:paddingStart="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="@color/accent_gold"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/txtNetworkStats"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
                     android:textColor="@color/accent_teal"
-                    android:textSize="11sp" />
+                    android:textDirection="ltr"
+                    android:textSize="10.5sp" />
             </LinearLayout>
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="5dp"
                 android:scrollbars="none">
 
                 <com.google.android.material.chip.ChipGroup
@@ -385,14 +434,14 @@
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipModeAuto"
-                        style="@style/BathLite.Chip"
+                        style="@style/BathLite.Chip.Compact"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/mode_auto" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipModeUltraLow"
-                        style="@style/BathLite.Chip"
+                        style="@style/BathLite.Chip.Compact"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
@@ -400,14 +449,14 @@
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipModeLow"
-                        style="@style/BathLite.Chip"
+                        style="@style/BathLite.Chip.Compact"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/mode_low" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipModeAudioOnly"
-                        style="@style/BathLite.Chip"
+                        style="@style/BathLite.Chip.Compact"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/mode_audio_only" />
@@ -420,7 +469,7 @@
             android:layout_height="1dp"
             android:background="@color/stroke_subtle" />
 
-        <!-- Primary View Switcher: Most Watched vs All Channels -->
+        <!-- Primary 3-Tab Switcher: Global Most Watched | Categories | All Channels -->
         <LinearLayout
             android:id="@+id/layoutViewSwitcher"
             android:layout_width="match_parent"
@@ -445,20 +494,53 @@
 
                 <ImageView
                     android:id="@+id/iconTabTop"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:contentDescription="@string/tab_top_watched"
-                    android:src="@drawable/ic_fire"
+                    android:src="@drawable/ic_trophy"
                     app:tint="@color/bg_obsidian" />
 
                 <TextView
                     android:id="@+id/txtTabTop"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="@string/tab_top_watched"
                     android:textColor="@color/bg_obsidian"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabCategories"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/iconTabCategories"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@string/tab_categories"
+                    android:src="@drawable/ic_grid"
+                    app:tint="@color/text_secondary" />
+
+                <TextView
+                    android:id="@+id/txtTabCategories"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/tab_categories"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -474,8 +556,8 @@
 
                 <ImageView
                     android:id="@+id/iconTabAll"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:contentDescription="@string/tab_all_channels"
                     android:src="@drawable/ic_list"
                     app:tint="@color/text_secondary" />
@@ -484,15 +566,17 @@
                     android:id="@+id/txtTabAll"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="@string/tab_all_channels"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Most-Watched Dashboard Section -->
+        <!-- TAB 1: Global Most-Watched Dashboard Section -->
         <LinearLayout
             android:id="@+id/topChannelsSection"
             android:layout_width="match_parent"
@@ -558,7 +642,61 @@
                 android:scrollbars="vertical" />
         </LinearLayout>
 
-        <!-- All Channels Search + Filters + List Section -->
+        <!-- TAB 2: Categories Global Explorer Section -->
+        <LinearLayout
+            android:id="@+id/categoriesSection"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingStart="10dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="6dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/categories_header"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/categories_subtitle"
+                        android:textColor="@color/text_muted"
+                        android:textSize="10.5sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvCategoriesGrid"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="18dp"
+                android:scrollbars="vertical" />
+        </LinearLayout>
+
+        <!-- TAB 3: All Channels Search + Filters + List Section -->
         <LinearLayout
             android:id="@+id/allChannelsSection"
             android:layout_width="match_parent"
@@ -567,7 +705,6 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <!-- Search + Category Filters -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -625,7 +762,7 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Origin Filter + Sort Toggle -->
+                <!-- Origin Filter + 3-Way Sort Button -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -672,17 +809,16 @@
                     </HorizontalScrollView>
 
                     <com.google.android.material.chip.Chip
-                        android:id="@+id/chipSortPopular"
+                        android:id="@+id/chipSortMode"
                         style="@style/BathLite.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
-                        android:checkable="true"
-                        android:checked="false"
-                        android:text="@string/sort_popular"
+                        android:checkable="false"
+                        android:text="@string/sort_global"
                         app:chipIcon="@drawable/ic_sort"
                         app:chipIconSize="14dp"
-                        app:chipIconTint="@color/chip_text_selector"
+                        app:chipIconTint="@color/accent_gold"
                         app:chipIconVisible="true" />
                 </LinearLayout>
 

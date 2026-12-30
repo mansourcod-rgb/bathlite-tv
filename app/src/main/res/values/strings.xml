@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">بث لايت</string>
     <string name="app_subtitle">تلفاز مباشر للإنترنت الضعيف</string>
+    <string name="app_version_pill">v1.4</string>
 
     <string name="search_hint">ابحث عن قناة أو دولة أو تصنيف…</string>
     <string name="cat_all">الكل</string>
@@ -9,7 +10,7 @@
     <string name="cat_algeria">الجزائر</string>
     <string name="cat_news">أخبار</string>
     <string name="cat_sports">رياضة</string>
-    <string name="cat_movies">أفلام</string>
+    <string name="cat_movies">أفلام ومسلسلات</string>
     <string name="cat_kids">أطفال</string>
     <string name="cat_religion">دينية</string>
     <string name="cat_docs">وثائقيات</string>
@@ -51,8 +52,8 @@
 
     <string name="import_m3u_title">استيراد قائمة قنوات M3U</string>
     <string name="import_m3u_hint">ألصق رابط ملف M3U أو M3U8</string>
-    <string name="import_preset_world">كل قنوات العالم (iptv-org) — +11,000 قناة</string>
-    <string name="import_world_note">يتم تحميل القائمة (~2.5 MB) وحفظها محلياً في قاعدة بيانات سريعة مع تصفية حسب الدولة والتصنيف والبحث.</string>
+    <string name="import_preset_world">كل قنوات العالم (iptv-org) — +10,000 قناة</string>
+    <string name="import_world_note">يتم تحميل القائمة (~2.5 MB) وحفظها محلياً في قاعدة بيانات سريعة مع تصفية حسب الدولة والتصنيف والبحث والترتيب العالمي.</string>
     <string name="import_preset_dz">قائمة قنوات الجزائر (iptv-org)</string>
     <string name="import_preset_ar">قائمة القنوات العربية (iptv-org)</string>
     <string name="import_preset_news">قائمة الأخبار العربية (Free-TV)</string>
@@ -64,31 +65,61 @@
     <string name="add_menu_title">إدارة القنوات</string>
     <string name="legal_note">يدعم التطبيق القنوات المفتوحة والقانونية وروابط M3U/M3U8 التي تضيفها بنفسك فقط.</string>
 
-    <string name="tab_top_watched">الأكثر مشاهدة</string>
+    <!-- Primary Navigation Tabs -->
+    <string name="tab_top_watched">الأكثر عالمياً</string>
+    <string name="tab_categories">التصنيفات</string>
     <string name="tab_all_channels">كل القنوات</string>
+
+    <!-- Scope Filters -->
     <string name="scope_all">الكل</string>
     <string name="scope_arabic">عربية</string>
     <string name="scope_foreign">أجنبية</string>
     <string name="scope_by_category">حسب التصنيف</string>
-    <string name="sort_popular">الأكثر مشاهدة</string>
-    <string name="sort_default">الترتيب الافتراضي</string>
 
-    <string name="top_arabic_title">أكثر القنوات العربية مشاهدة</string>
-    <string name="top_foreign_title">أكثر القنوات الأجنبية مشاهدة</string>
-    <string name="top_categories_header">الأكثر مشاهدة من كل تصنيف</string>
-    <string name="top_categories_subtitle">أعلى القنوات مشاهدة وشهرة في كل تصنيف</string>
-    <string name="top_stats_arabic">عربية</string>
-    <string name="top_stats_foreign">أجنبية</string>
-    <string name="top_stats_views">مشاهداتك</string>
-    <string name="top_stats_note">الترتيب يجمع سجل مشاهداتك المحلي ثم القنوات الأشهر</string>
+    <!-- Sort Modes (All Channels) -->
+    <string name="sort_global">الأعلى عالمياً</string>
+    <string name="sort_personal">سجلي</string>
+    <string name="sort_default">الافتراضي</string>
+
+    <!-- Global Rankings Dashboard -->
+    <string name="global_hero_title">ترتيب القنوات الأكثر مشاهدة في العالم</string>
+    <string name="global_hero_subtitle">مؤشر الانتشار والمشاهدة العالمية — مستقل تماماً عن سجل استخدامك</string>
+    <string name="global_guide_btn">الدليل العالمي</string>
+    <string name="global_guide_title">دليل الأعلى مشاهدة عالمياً</string>
+    <string name="global_info_title">كيف يعمل التصنيف العالمي؟</string>
+    <string name="global_info_message">يعتمد تبويب «الأكثر عالمياً» على مؤشر انتشار ومشاهدة القنوات في العالم (وصول البث الفضائي والرقمي العالمي) عبر العربية والأجنبية وجميع التصنيفات.\n\n• هذا الترتيب ثابت عالمياً ولا يتأثر بسجل مشاهداتك داخل التطبيق.\n• يتم دمج النسخ المكررة لنفس القناة (SD/HD) داخل لوحات الصدارة.\n• يمكنك استيراد قائمة العالم (+10,000 قناة) لتشغيل عشرات القنوات المصنّفة عالمياً فوراً.\n• لمشاهدة ترتيب قنواتك أنت، اختر «سجلي» في تبويب «كل القنوات».</string>
+
+    <string name="podium_title">منصة الصدارة العالمية</string>
+    <string name="podium_subtitle_all">أعلى 3 قنوات مشاهدة في العالم ضمن القنوات المتاحة</string>
+    <string name="podium_subtitle_ar">أعلى 3 قنوات عربية مشاهدة في العالم ضمن المتاح</string>
+    <string name="podium_subtitle_fr">أعلى 3 قنوات أجنبية مشاهدة في العالم ضمن المتاح</string>
+
+    <string name="top_arabic_title">أكثر القنوات العربية مشاهدة عالمياً</string>
+    <string name="top_foreign_title">أكثر القنوات الأجنبية مشاهدة عالمياً</string>
+    <string name="top_categories_header">الأكثر مشاهدة عالمياً من كل تصنيف</string>
+    <string name="top_categories_subtitle">تصنيف عالمي موحّد لكل نوع — مستقل عن سجل المستخدم</string>
+
+    <string name="categories_header">استكشاف التصنيفات العالمية</string>
+    <string name="categories_subtitle">اضغط على أي تصنيف لعرض أكثر القنوات مشاهدة عالمياً فيه</string>
+
+    <string name="top_stats_arabic">عربية متاحة</string>
+    <string name="top_stats_foreign">أجنبية متاحة</string>
+    <string name="top_stats_ranked">مصنّفة عالمياً</string>
+    <string name="top_stats_note">الترتيب حسب المشاهدة العالمية (وليس سجل مشاهداتك الشخصي)</string>
     <string name="btn_see_all">عرض الكل</string>
-    <string name="badge_popular">رائج</string>
+    <string name="btn_play_now">تشغيل</string>
+    <string name="badge_popular">عالمي</string>
+    <string name="badge_origin_arabic">عربية</string>
+    <string name="badge_origin_foreign">أجنبية</string>
+    <string name="badge_global_score">%1$d/100</string>
+    <string name="badge_rank_available">متاح</string>
+    <string name="badge_rank_not_imported">غير مضاف</string>
     <string name="empty_foreign_title">لا توجد قنوات أجنبية مضافة بعد</string>
-    <string name="empty_foreign_desc">استورد قائمة قنوات العالم (+11,000 قناة مجانية) لعرض أكثر القنوات الأجنبية مشاهدة وتصنيفها تلقائياً.</string>
+    <string name="empty_foreign_desc">استورد قائمة قنوات العالم (+10,000 قناة مجانية) لعرض أكثر القنوات الأجنبية مشاهدة عالمياً وتصنيفها تلقائياً.</string>
     <string name="btn_import_world_now">استيراد قنوات العالم</string>
-    <string name="menu_reset_stats">إعادة ضبط سجل المشاهدة</string>
+    <string name="menu_reset_stats">إعادة ضبط سجل المشاهدة الشخصي</string>
     <string name="reset_stats_confirm_title">إعادة ضبط سجل المشاهدة</string>
-    <string name="reset_stats_confirm_msg">هل تريد مسح عدد المشاهدات ومدة المشاهدة المحلية لجميع القنوات؟ لن يتم حذف أي قناة.</string>
+    <string name="reset_stats_confirm_msg">هل تريد مسح سجل مشاهداتك الشخصي؟ لن يؤثر ذلك على التصنيف العالمي ولن تُحذف أي قناة.</string>
     <string name="btn_reset">إعادة ضبط</string>
-    <string name="stats_reset_done">تمت إعادة ضبط سجل المشاهدة</string>
+    <string name="stats_reset_done">تمت إعادة ضبط سجل المشاهدة الشخصي</string>
 </resources>

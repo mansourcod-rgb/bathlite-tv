@@ -52,6 +52,7 @@ object M3uParser {
         var pendingCategory: String = fallbackCategory
         var pendingRawGroup: String = ""
         var pendingCountry: String = ""
+        var pendingTvgId: String = ""
         var pendingReferrer: String? = null
         var pendingUserAgent: String? = null
 
@@ -62,6 +63,7 @@ object M3uParser {
             pendingCategory = fallbackCategory
             pendingRawGroup = ""
             pendingCountry = ""
+            pendingTvgId = ""
             pendingReferrer = null
             pendingUserAgent = null
         }
@@ -90,6 +92,7 @@ object M3uParser {
                     pendingRawGroup = rawGroup
 
                     val tvgId = tvgIdRegex.find(headerPart)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    pendingTvgId = tvgId
                     pendingCountry = extractCountryCode(tvgId).ifEmpty {
                         inferCountryFromMetadata(rawGroup, pendingName.orEmpty())
                     }
@@ -157,7 +160,8 @@ object M3uParser {
                                 rawGroup = pendingRawGroup,
                                 httpReferrer = pendingReferrer,
                                 httpUserAgent = pendingUserAgent,
-                                sourceUrl = sourceUrl
+                                sourceUrl = sourceUrl,
+                                tvgId = pendingTvgId
                             )
                         )
                         if (onProgress != null && result.size % 500 == 0) {
