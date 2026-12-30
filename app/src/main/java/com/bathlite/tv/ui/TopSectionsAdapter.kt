@@ -149,17 +149,27 @@ class TopSectionsAdapter(
         private val binding: ItemTopPodiumBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        private val bg1 = GradientDrawable().apply {
+        private val density = binding.root.resources.displayMetrics.density
+        private val bg1 = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF0D9488.toInt(), 0xFF0F766E.toInt())
+        ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 12f * binding.root.resources.displayMetrics.density
+            cornerRadius = 13f * density
         }
-        private val bg2 = GradientDrawable().apply {
+        private val bg2 = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF0284C7.toInt(), 0xFF0369A1.toInt())
+        ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 10f * binding.root.resources.displayMetrics.density
+            cornerRadius = 11f * density
         }
-        private val bg3 = GradientDrawable().apply {
+        private val bg3 = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFFD97706.toInt(), 0xFFB45309.toInt())
+        ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 10f * binding.root.resources.displayMetrics.density
+            cornerRadius = 11f * density
         }
 
         init {
@@ -182,10 +192,9 @@ class TopSectionsAdapter(
                 binding.txtPodium1Name.text = first.channel.name
                 binding.txtPodium1Avatar.text = first.channel.shortCode
                 binding.txtPodium1Avatar.textSize = if (first.channel.shortCode.length >= 4) 10.5f else 12.5f
-                bg1.setColor(
-                    runCatching { Color.parseColor(first.channel.badgeColorHex) }
-                        .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_teal_dark))
-                )
+                val c1 = runCatching { Color.parseColor(first.channel.badgeColorHex) }
+                    .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_teal_dark))
+                bg1.colors = intArrayOf(c1, darkenColor(c1, 0.68f))
                 binding.txtPodium1Origin.text = if (first.isArabic) {
                     ctx.getString(R.string.badge_origin_arabic)
                 } else {
@@ -202,10 +211,9 @@ class TopSectionsAdapter(
                 binding.txtPodium2Name.text = second.channel.name
                 binding.txtPodium2Avatar.text = second.channel.shortCode
                 binding.txtPodium2Avatar.textSize = if (second.channel.shortCode.length >= 4) 9.5f else 11f
-                bg2.setColor(
-                    runCatching { Color.parseColor(second.channel.badgeColorHex) }
-                        .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_blue))
-                )
+                val c2 = runCatching { Color.parseColor(second.channel.badgeColorHex) }
+                    .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_blue))
+                bg2.colors = intArrayOf(c2, darkenColor(c2, 0.68f))
                 binding.txtPodium2Score.text = ctx.getString(R.string.badge_global_score, second.globalScore)
                 binding.cardPodium2.setOnClickListener { onChannelClick(second.channel) }
             } else {
@@ -217,15 +225,22 @@ class TopSectionsAdapter(
                 binding.txtPodium3Name.text = third.channel.name
                 binding.txtPodium3Avatar.text = third.channel.shortCode
                 binding.txtPodium3Avatar.textSize = if (third.channel.shortCode.length >= 4) 9.5f else 11f
-                bg3.setColor(
-                    runCatching { Color.parseColor(third.channel.badgeColorHex) }
-                        .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_amber))
-                )
+                val c3 = runCatching { Color.parseColor(third.channel.badgeColorHex) }
+                    .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_amber))
+                bg3.colors = intArrayOf(c3, darkenColor(c3, 0.68f))
                 binding.txtPodium3Score.text = ctx.getString(R.string.badge_global_score, third.globalScore)
                 binding.cardPodium3.setOnClickListener { onChannelClick(third.channel) }
             } else {
                 binding.cardPodium3.visibility = View.INVISIBLE
             }
+        }
+
+        private fun darkenColor(color: Int, factor: Float): Int {
+            val a = Color.alpha(color)
+            val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
+            val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
+            val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+            return Color.argb(a, r, g, b)
         }
     }
 

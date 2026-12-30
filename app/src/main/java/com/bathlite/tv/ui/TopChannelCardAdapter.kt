@@ -59,14 +59,18 @@ class TopChannelCardAdapter(
         private val binding: ItemTopChannelCardBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        private val avatarBg = GradientDrawable().apply {
+        private val density = binding.root.resources.displayMetrics.density
+        private val avatarBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF0D9488.toInt(), 0xFF0F766E.toInt())
+        ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 10f * binding.root.resources.displayMetrics.density
+            cornerRadius = 11f * density
         }
 
         private val rankBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f * binding.root.resources.displayMetrics.density
+            cornerRadius = 8f * density
         }
 
         init {
@@ -101,7 +105,7 @@ class TopChannelCardAdapter(
             if (ranked.isArabic) {
                 binding.txtTopOriginPill.text = ctx.getString(R.string.badge_origin_arabic)
                 binding.txtTopOriginPill.setBackgroundResource(R.drawable.bg_origin_pill_ar)
-                binding.txtTopOriginPill.setTextColor(ContextCompat.getColor(ctx, R.color.accent_teal))
+                binding.txtTopOriginPill.setTextColor(ContextCompat.getColor(ctx, R.color.accent_teal_light))
             } else {
                 binding.txtTopOriginPill.text = ctx.getString(R.string.badge_origin_foreign)
                 binding.txtTopOriginPill.setBackgroundResource(R.drawable.bg_origin_pill_foreign)
@@ -111,14 +115,16 @@ class TopChannelCardAdapter(
             binding.txtTopChannelName.text = channel.name
             binding.txtTopAvatar.text = channel.shortCode
             binding.txtTopAvatar.textSize = if (channel.shortCode.length >= 4) 10f else 11.5f
-            val badgeColor = runCatching { Color.parseColor(channel.badgeColorHex) }
+            val baseColor = runCatching { Color.parseColor(channel.badgeColorHex) }
                 .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_teal_dark))
-            avatarBg.setColor(badgeColor)
+            avatarBg.colors = intArrayOf(baseColor, darkenColor(baseColor, 0.68f))
 
             val metaParts = buildList {
                 add(channel.category)
                 if (channel.countryCode.isNotEmpty()) {
-                    add(CountryNames.displayName(channel.countryCode))
+                    val flag = CountryNames.flagEmoji(channel.countryCode)
+                    val name = CountryNames.displayName(channel.countryCode)
+                    add(if (flag.isNotEmpty()) "$flag $name" else name)
                 }
             }
             binding.txtTopMeta.text = metaParts.joinToString(" • ")
@@ -131,7 +137,7 @@ class TopChannelCardAdapter(
                 ContextCompat.getColor(
                     ctx,
                     if (ranked.globalScore >= 90) R.color.accent_gold
-                    else if (ranked.globalScore >= 70) R.color.accent_teal
+                    else if (ranked.globalScore >= 70) R.color.accent_teal_light
                     else R.color.text_secondary
                 )
             )
@@ -143,6 +149,7 @@ class TopChannelCardAdapter(
             binding.cardTopChannel.strokeColor = ContextCompat.getColor(
                 ctx, if (isActive) R.color.stroke_active else R.color.stroke_subtle
             )
+            binding.cardTopChannel.strokeWidth = ((if (isActive) 1.5f else 1f) * density).toInt().coerceAtLeast(1)
 
             binding.btnTopFavorite.setImageResource(
                 if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star_outline
@@ -158,6 +165,14 @@ class TopChannelCardAdapter(
                     false
                 }
             }
+        }
+
+        private fun darkenColor(color: Int, factor: Float): Int {
+            val a = Color.alpha(color)
+            val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
+            val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
+            val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+            return Color.argb(a, r, g, b)
         }
     }
 

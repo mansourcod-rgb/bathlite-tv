@@ -12,6 +12,7 @@
         <item name="android:navigationBarColor">@color/bg_obsidian</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.BathLite.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.BathLite.BottomSheet</item>
     </style>
 
     <style name="ThemeOverlay.BathLite.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
@@ -19,6 +20,26 @@
         <item name="colorOnSurface">@color/text_primary</item>
         <item name="colorPrimary">@color/accent_teal</item>
         <item name="android:backgroundDimAmount">0.72</item>
+    </style>
+
+    <style name="ThemeOverlay.BathLite.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.BathLite.BottomSheet</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:navigationBarColor">@color/bg_surface_elevated</item>
+        <item name="android:backgroundDimAmount">0.72</item>
+    </style>
+
+    <style name="Widget.BathLite.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/bg_surface_elevated</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.BathLite.BottomSheet</item>
+    </style>
+
+    <style name="ShapeAppearance.BathLite.BottomSheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">22dp</item>
+        <item name="cornerSizeTopRight">22dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
     </style>
 
     <style name="BathLite.Chip" parent="Widget.Material3.Chip.Filter">
@@ -30,6 +51,19 @@
         <item name="chipCornerRadius">20dp</item>
         <item name="chipMinHeight">32dp</item>
         <item name="android:textSize">11.5sp</item>
+    </style>
+
+    <style name="BathLite.ModeChip" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/mode_chip_bg_selector</item>
+        <item name="chipStrokeColor">@color/mode_chip_stroke_selector</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="android:textColor">@color/mode_chip_text_selector</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipCornerRadius">18dp</item>
+        <item name="chipMinHeight">29dp</item>
+        <item name="chipStartPadding">9dp</item>
+        <item name="chipEndPadding">9dp</item>
+        <item name="android:textSize">11sp</item>
     </style>
 
     <style name="BathLite.Chip.Compact" parent="BathLite.Chip">

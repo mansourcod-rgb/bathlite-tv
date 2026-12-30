@@ -5,8 +5,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
     app:cardBackgroundColor="@color/bg_surface"
-    app:cardCornerRadius="14dp"
+    app:cardCornerRadius="16dp"
     app:cardElevation="0dp"
     app:strokeColor="@color/stroke_subtle"
     app:strokeWidth="1dp">
@@ -16,7 +19,10 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="11dp">
+        android:paddingStart="11dp"
+        android:paddingTop="11dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="11dp">
 
         <!-- Optional Rank Number (shown when sorted globally) -->
         <TextView
@@ -32,13 +38,16 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <!-- Monogram Avatar (Zero image bandwidth!) -->
+        <!-- Gradient Monogram Avatar (Zero image bandwidth!) -->
         <TextView
             android:id="@+id/txtAvatar"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
             android:background="@drawable/bg_avatar"
             android:gravity="center"
+            android:shadowColor="#40000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
             android:textColor="@color/white"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -59,8 +68,8 @@
 
                 <View
                     android:id="@+id/activeDot"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_live_dot"
                     android:visibility="gone" />
@@ -73,14 +82,30 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="@color/text_primary"
-                    android:textSize="13.5sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtNowLiveBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_pill_teal"
+                    android:paddingStart="7dp"
+                    android:paddingTop="1.5dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="1.5dp"
+                    android:text="@string/status_now_playing"
+                    android:textColor="@color/accent_teal_light"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -90,10 +115,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_origin_pill_ar"
-                    android:paddingStart="5dp"
-                    android:paddingTop="1dp"
-                    android:paddingEnd="5dp"
-                    android:paddingBottom="1dp"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1.5dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1.5dp"
                     android:text="@string/badge_origin_arabic"
                     android:textColor="@color/accent_teal"
                     android:textSize="9.5sp"
@@ -106,31 +131,32 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="@color/text_secondary"
-                    android:textSize="10.5sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/txtQualityBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingStart="5dp"
+                    android:background="@drawable/bg_pill_teal"
+                    android:paddingStart="6dp"
                     android:paddingTop="1dp"
-                    android:paddingEnd="5dp"
+                    android:paddingEnd="6dp"
                     android:paddingBottom="1dp"
-                    android:textColor="@color/accent_teal"
+                    android:textColor="@color/accent_teal_light"
                     android:textDirection="ltr"
-                    android:textSize="9.5sp" />
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/txtGlobalScoreBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="5dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingStart="5dp"
+                    android:background="@drawable/bg_pill_slate"
+                    android:paddingStart="6dp"
                     android:paddingTop="1dp"
-                    android:paddingEnd="5dp"
+                    android:paddingEnd="6dp"
                     android:paddingBottom="1dp"
                     android:textColor="@color/accent_gold"
                     android:textDirection="ltr"
@@ -143,10 +169,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="5dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingStart="5dp"
+                    android:background="@drawable/bg_pill_slate"
+                    android:paddingStart="6dp"
                     android:paddingTop="1dp"
-                    android:paddingEnd="5dp"
+                    android:paddingEnd="6dp"
                     android:paddingBottom="1dp"
                     android:textColor="@color/accent_amber"
                     android:textSize="9.5sp"
@@ -156,8 +182,8 @@
 
         <ImageButton
             android:id="@+id/btnFavorite"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cat_favorites"
             android:src="@drawable/ic_star_outline" />

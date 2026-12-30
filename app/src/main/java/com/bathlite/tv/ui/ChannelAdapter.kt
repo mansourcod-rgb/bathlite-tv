@@ -130,9 +130,13 @@ class ChannelAdapter(
         private val binding: ItemChannelBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        private val avatarBg = GradientDrawable().apply {
+        private val density = binding.root.resources.displayMetrics.density
+        private val avatarBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF0D9488.toInt(), 0xFF0F766E.toInt())
+        ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 11f * binding.root.resources.displayMetrics.density
+            cornerRadius = 13f * density
         }
 
         init {
@@ -170,7 +174,7 @@ class ChannelAdapter(
             if (isArabic) {
                 binding.txtOriginBadge.text = ctx.getString(R.string.badge_origin_arabic)
                 binding.txtOriginBadge.setBackgroundResource(R.drawable.bg_origin_pill_ar)
-                binding.txtOriginBadge.setTextColor(ContextCompat.getColor(ctx, R.color.accent_teal))
+                binding.txtOriginBadge.setTextColor(ContextCompat.getColor(ctx, R.color.accent_teal_light))
             } else {
                 binding.txtOriginBadge.text = ctx.getString(R.string.badge_origin_foreign)
                 binding.txtOriginBadge.setBackgroundResource(R.drawable.bg_origin_pill_foreign)
@@ -181,7 +185,9 @@ class ChannelAdapter(
             val metaParts = buildList {
                 add(channel.category)
                 if (channel.countryCode.isNotEmpty()) {
-                    add(CountryNames.displayName(channel.countryCode))
+                    val flag = CountryNames.flagEmoji(channel.countryCode)
+                    val name = CountryNames.displayName(channel.countryCode)
+                    add(if (flag.isNotEmpty()) "$flag $name" else name)
                 }
                 if (channel.isCustom && channel.sourceUrl.isBlank()) add("مضافة")
             }
@@ -207,17 +213,19 @@ class ChannelAdapter(
             binding.txtAvatar.text = channel.shortCode
             binding.txtAvatar.textSize = if (channel.shortCode.length >= 4) 10.5f else 12.5f
 
-            val badgeColor = runCatching { Color.parseColor(channel.badgeColorHex) }
+            val baseColor = runCatching { Color.parseColor(channel.badgeColorHex) }
                 .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_teal_dark))
-            avatarBg.setColor(badgeColor)
+            avatarBg.colors = intArrayOf(baseColor, darkenColor(baseColor, 0.68f))
 
             binding.activeDot.visibility = if (isActive) View.VISIBLE else View.GONE
+            binding.txtNowLiveBadge.visibility = if (isActive) View.VISIBLE else View.GONE
             binding.cardChannel.setCardBackgroundColor(
                 ContextCompat.getColor(ctx, if (isActive) R.color.bg_card_active else R.color.bg_surface)
             )
             binding.cardChannel.strokeColor = ContextCompat.getColor(
                 ctx, if (isActive) R.color.stroke_active else R.color.stroke_subtle
             )
+            binding.cardChannel.strokeWidth = ((if (isActive) 1.5f else 1f) * density).toInt().coerceAtLeast(1)
 
             binding.btnFavorite.setImageResource(
                 if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star_outline
@@ -233,6 +241,14 @@ class ChannelAdapter(
                     false
                 }
             }
+        }
+
+        private fun darkenColor(color: Int, factor: Float): Int {
+            val a = Color.alpha(color)
+            val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
+            val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
+            val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+            return Color.argb(a, r, g, b)
         }
     }
 

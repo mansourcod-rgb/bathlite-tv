@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">بث لايت</string>
     <string name="app_subtitle">تلفاز مباشر للإنترنت الضعيف</string>
-    <string name="app_version_pill">v1.4.1</string>
+    <string name="app_version_pill">v1.5.0</string>
 
     <string name="search_hint">ابحث عن قناة أو دولة أو تصنيف…</string>
     <string name="cat_all">الكل</string>
@@ -122,4 +122,12 @@
     <string name="reset_stats_confirm_msg">هل تريد مسح سجل مشاهداتك الشخصي؟ لن يؤثر ذلك على التصنيف العالمي ولن تُحذف أي قناة.</string>
     <string name="btn_reset">إعادة ضبط</string>
     <string name="stats_reset_done">تمت إعادة ضبط سجل المشاهدة الشخصي</string>
+
+    <!-- v1.5.0 UI Polish Strings -->
+    <string name="action_add_short">إضافة</string>
+    <string name="btn_aspect_ratio">أبعاد الصورة</string>
+    <string name="btn_back_to_video">العودة للفيديو</string>
+    <string name="btn_next_channel">القناة التالية</string>
+    <string name="btn_reset_filters">إعادة ضبط الفلاتر</string>
+    <string name="status_now_playing">يعمل الآن</string>
 </resources>

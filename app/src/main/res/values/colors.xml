@@ -5,15 +5,20 @@
     <color name="bg_surface">#0F1726</color>
     <color name="bg_surface_elevated">#162136</color>
     <color name="bg_surface_soft">#121C2F</color>
-    <color name="bg_card_active">#0D2B2F</color>
-    <color name="stroke_subtle">#1F2D45</color>
+    <color name="bg_surface_glass">#111B2E</color>
+    <color name="bg_card_active">#0D2B34</color>
+
+    <color name="stroke_subtle">#1E2B44</color>
     <color name="stroke_elevated">#2B3E5E</color>
+    <color name="stroke_glass">#26FFFFFF</color>
     <color name="stroke_active">#14B8A6</color>
 
     <!-- Brand & Functional Accents -->
     <color name="accent_teal">#14B8A6</color>
+    <color name="accent_teal_light">#2DD4BF</color>
     <color name="accent_teal_dark">#0D9488</color>
     <color name="accent_teal_soft">#133036</color>
+    <color name="accent_teal_tint">#1F14B8A6</color>
     <color name="accent_gold">#FBBF24</color>
     <color name="accent_amber">#F59E0B</color>
     <color name="accent_amber_soft">#2E2311</color>
@@ -40,6 +45,6 @@
     <color name="text_muted">#64748B</color>
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
-    <color name="scrim_dark">#CC070B14</color>
-    <color name="scrim_overlay">#99000000</color>
+    <color name="scrim_dark">#D9070B14</color>
+    <color name="scrim_overlay">#AA05080F</color>
 </resources>

@@ -1,6 +1,8 @@
 package com.bathlite.tv
 
 import android.content.pm.ActivityInfo
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -13,9 +15,11 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -24,6 +28,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bathlite.tv.data.ChannelOrigin
@@ -41,6 +47,9 @@ import com.bathlite.tv.databinding.DialogCountryFilterBinding
 import com.bathlite.tv.databinding.DialogGlobalGuideBinding
 import com.bathlite.tv.databinding.DialogImportM3uBinding
 import com.bathlite.tv.databinding.DialogImportProgressBinding
+import com.bathlite.tv.databinding.ItemSheetOptionBinding
+import com.bathlite.tv.databinding.SheetManageChannelsBinding
+import com.bathlite.tv.databinding.SheetOptionListBinding
 import com.bathlite.tv.model.Channel
 import com.bathlite.tv.model.ChannelStats
 import com.bathlite.tv.player.BufferProfile
@@ -53,6 +62,8 @@ import com.bathlite.tv.ui.GlobalGuideAdapter
 import com.bathlite.tv.ui.GlobalGuideRow
 import com.bathlite.tv.ui.TopSectionItem
 import com.bathlite.tv.ui.TopSectionsAdapter
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -92,9 +103,12 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     private var suppressFilterCallbacks: Boolean = false
     private var searchQuery: String = ""
     private var currentMode: StreamMode = StreamMode.ULTRA_LOW
+    private var lastNonAudioMode: StreamMode = StreamMode.ULTRA_LOW
     private var currentBufferProfile: BufferProfile = BufferProfile.STABLE
+    private var resizeModeIndex: Int = 0
     private var isFullscreen: Boolean = false
     private var controlsVisible: Boolean = true
+    private lateinit var nowPlayingAvatarBg: GradientDrawable
 
     // Cached global metadata computed off the UI thread when channel list reloads
     private var originCache: Map<String, Boolean> = emptyMap()
@@ -138,8 +152,18 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
 
         repository = ChannelRepository(this)
         currentMode = repository.getStreamMode()
+        if (!currentMode.audioOnly) lastNonAudioMode = currentMode
         currentBufferProfile = repository.getBufferProfile()
         playerManager = PlayerManager(this, this)
+
+        nowPlayingAvatarBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF0D9488.toInt(), 0xFF0F766E.toInt())
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 9f * resources.displayMetrics.density
+        }
+        binding.txtNowPlayingAvatar.background = nowPlayingAvatarBg
 
         setupRecyclerViews()
         setupViewSwitcher()
@@ -170,15 +194,28 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         }
     }
 
+    private fun toggleFavoriteForChannel(channel: Channel) {
+        val added = repository.toggleFavorite(channel.id)
+        val favs = repository.getFavorites()
+        channelAdapter.updateFavorite(channel.id, favs)
+        topSectionsAdapter.updateSelectionState(currentChannel?.id, favs)
+        if (currentChannel?.id == channel.id) {
+            updateNowPlayingFavIcon(added)
+        }
+        if (selectedCategory == CATEGORY_FAV) applyFilters(immediate = true)
+        val msg = if (added) "أُضيفت إلى المفضلة" else "أُزيلت من المفضلة"
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateNowPlayingFavIcon(isFav: Boolean) {
+        binding.btnNowPlayingFav.setImageResource(
+            if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star_outline
+        )
+    }
+
     private fun setupRecyclerViews() {
         val onFavoriteToggle: (Channel) -> Unit = { channel ->
-            val added = repository.toggleFavorite(channel.id)
-            val favs = repository.getFavorites()
-            channelAdapter.updateFavorite(channel.id, favs)
-            topSectionsAdapter.updateSelectionState(currentChannel?.id, favs)
-            if (selectedCategory == CATEGORY_FAV) applyFilters(immediate = true)
-            val msg = if (added) "أُضيفت إلى المفضلة" else "أُزيلت من المفضلة"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            toggleFavoriteForChannel(channel)
         }
 
         val onLongDelete: (Channel) -> Unit = { channel ->
@@ -356,15 +393,17 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     private fun showGlobalGuideDialog() {
         val dialogBinding = DialogGlobalGuideBinding.inflate(LayoutInflater.from(this))
         val snapshot = allChannels
+        val dialog = BottomSheetDialog(this).apply {
+            setContentView(dialogBinding.root)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+        }
 
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.global_guide_title)
-            .setView(dialogBinding.root)
-            .setPositiveButton(R.string.btn_import_world_now) { _, _ ->
-                importM3uFromUrl(DefaultChannels.PRESET_WORLD_URL)
-            }
-            .setNegativeButton(R.string.btn_close, null)
-            .create()
+        dialogBinding.btnCloseGuide.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnImportWorldFromGuide.setOnClickListener {
+            dialog.dismiss()
+            importM3uFromUrl(DefaultChannels.PRESET_WORLD_URL)
+        }
 
         val guideAdapter = GlobalGuideAdapter { row ->
             val playable = row.playableChannel
@@ -455,10 +494,44 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             showStatus(getString(R.string.status_connecting), showSpinner = true, showRetry = false)
         }
 
+        binding.btnNextOnError.setOnClickListener {
+            switchAdjacentChannel(+1)
+        }
+
+        binding.btnExitAudioOnly.setOnClickListener {
+            val targetChipId = when (lastNonAudioMode) {
+                StreamMode.AUTO -> R.id.chipModeAuto
+                StreamMode.LOW -> R.id.chipModeLow
+                else -> R.id.chipModeUltraLow
+            }
+            binding.chipGroupModes.check(targetChipId)
+        }
+
+        binding.btnAspectRatio.setOnClickListener {
+            cycleAspectRatio()
+            scheduleHideControls()
+        }
+
+        binding.btnNowPlayingFav.setOnClickListener {
+            currentChannel?.let { toggleFavoriteForChannel(it) }
+        }
+
         binding.btnPrevChannel.setOnClickListener { switchAdjacentChannel(-1) }
         binding.btnNextChannel.setOnClickListener { switchAdjacentChannel(+1) }
         binding.btnQualityPicker.setOnClickListener { showQualityDialog() }
         binding.btnFullscreen.setOnClickListener { toggleFullscreen() }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun cycleAspectRatio() {
+        resizeModeIndex = (resizeModeIndex + 1) % 3
+        val (mode, label) = when (resizeModeIndex) {
+            1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "ملء الشاشة (مقصوص)"
+            2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL to "تمدد كامل"
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT to "تناسب أصلي"
+        }
+        binding.playerView.resizeMode = mode
+        Toast.makeText(this, "أبعاد الصورة: $label", Toast.LENGTH_SHORT).show()
     }
 
     private fun setupModeChips() {
@@ -480,6 +553,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             }
             if (mode != currentMode) {
                 currentMode = mode
+                if (!mode.audioOnly) lastNonAudioMode = mode
                 repository.saveStreamMode(mode)
                 playerManager.applyStreamMode(mode)
                 updateAudioOnlyVisuals()
@@ -509,6 +583,23 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
 
         binding.btnCountryFilter.setOnClickListener {
             showCountryFilterDialog()
+        }
+
+        binding.btnResetFilters.setOnClickListener {
+            suppressFilterCallbacks = true
+            try {
+                selectedOrigin = ChannelOrigin.ALL
+                binding.chipOriginAll.isChecked = true
+                selectedCategory = CATEGORY_ALL
+                binding.chipGroupCategories.check(R.id.chipCatAll)
+                selectedCountry = COUNTRY_ALL
+                updateCountryButtonText()
+                binding.edtSearch.setText("")
+                searchQuery = ""
+            } finally {
+                suppressFilterCallbacks = false
+            }
+            applyFilters(immediate = true)
         }
 
         binding.chipGroupOrigin.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -546,28 +637,37 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     }
 
     private fun showSortModeDialog() {
-        val options = arrayOf(
-            "الأعلى مشاهدة عالمياً (بالنسبة للعالم)",
-            "سجلي الشخصي (حسب مشاهداتك أنت)",
-            "الترتيب الافتراضي للقائمة"
+        val options = listOf(
+            SheetOption(
+                title = "الأعلى مشاهدة عالمياً",
+                subtitle = "الترتيب العالمي المرجعي — مستقل عن سجل استخدامك",
+                isSelected = selectedSortMode == SortMode.GLOBAL_POPULAR
+            ),
+            SheetOption(
+                title = "سجلي الشخصي",
+                subtitle = "حسب القنوات التي شاهدتها أكثر داخل التطبيق",
+                isSelected = selectedSortMode == SortMode.PERSONAL_HISTORY
+            ),
+            SheetOption(
+                title = "الترتيب الافتراضي للقائمة",
+                subtitle = "كما وردت في القائمة الأصلية أو المستوردة",
+                isSelected = selectedSortMode == SortMode.DEFAULT_ORDER
+            )
         )
-        val modes = arrayOf(
+        val modes = listOf(
             SortMode.GLOBAL_POPULAR,
             SortMode.PERSONAL_HISTORY,
             SortMode.DEFAULT_ORDER
         )
-        val checked = modes.indexOf(selectedSortMode).coerceAtLeast(0)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("طريقة ترتيب القنوات")
-            .setSingleChoiceItems(options, checked) { dialog, which ->
-                selectedSortMode = modes[which]
-                updateSortChipLabel()
-                applyFilters(immediate = true)
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.btn_close, null)
-            .show()
+        showOptionListSheet(
+            title = "طريقة ترتيب القنوات",
+            subtitle = "اختر كيف تُرتب قائمة كل القنوات",
+            options = options
+        ) { which ->
+            selectedSortMode = modes[which]
+            updateSortChipLabel()
+            applyFilters(immediate = true)
+        }
     }
 
     private fun updateSortChipLabel() {
@@ -912,7 +1012,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                 }
             }
             binding.txtChannelsCount.text = getString(R.string.channels_count, result.size)
-            binding.txtEmptyState.visibility = if (result.isEmpty()) View.VISIBLE else View.GONE
+            binding.emptyStateContainer.visibility = if (result.isEmpty()) View.VISIBLE else View.GONE
         }
     }
 
@@ -920,7 +1020,9 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         binding.btnCountryFilter.text = if (selectedCountry == COUNTRY_ALL) {
             getString(R.string.country_filter_all)
         } else {
-            CountryNames.displayName(selectedCountry)
+            val flag = CountryNames.flagEmoji(selectedCountry)
+            val name = CountryNames.displayName(selectedCountry)
+            if (flag.isNotEmpty()) "$flag $name" else name
         }
     }
 
@@ -953,12 +1055,14 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         val allItems = buildList {
             add(CountryItem(COUNTRY_ALL, "🌍 كل الدول (${allChannels.size})", "all كل"))
             for (code in sortedCodes) {
+                val flag = CountryNames.flagEmoji(code)
                 val name = CountryNames.displayName(code)
                 val cnt = counts[code] ?: 0
+                val prefix = if (flag.isNotEmpty()) "$flag " else ""
                 add(
                     CountryItem(
                         code = code,
-                        label = "$name ($code) — $cnt قناة",
+                        label = "$prefix$name ($code) — $cnt قناة",
                         searchKey = "${name.lowercase(Locale.ROOT)} ${code.lowercase(Locale.ROOT)}"
                     )
                 )
@@ -967,18 +1071,29 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
 
         val dialogBinding = DialogCountryFilterBinding.inflate(LayoutInflater.from(this))
         var displayed = allItems
-        val listAdapter = ArrayAdapter(
+        val textPrimary = ContextCompat.getColor(this, R.color.text_primary)
+        val textAccent = ContextCompat.getColor(this, R.color.accent_teal_light)
+        val listAdapter = object : ArrayAdapter<String>(
             this,
             android.R.layout.simple_list_item_1,
             displayed.map { it.label }.toMutableList()
-        )
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent)
+                val tv = v.findViewById<TextView>(android.R.id.text1)
+                val item = displayed.getOrNull(position)
+                tv.setTextColor(if (item?.code == selectedCountry) textAccent else textPrimary)
+                tv.textSize = 14f
+                return v
+            }
+        }
         dialogBinding.lvCountries.adapter = listAdapter
 
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.country_dialog_title)
-            .setView(dialogBinding.root)
-            .setNegativeButton(R.string.btn_close, null)
-            .create()
+        val dialog = BottomSheetDialog(this).apply {
+            setContentView(dialogBinding.root)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+        }
 
         dialogBinding.edtCountrySearch.addTextChangedListener { editable ->
             val q = editable?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -1008,12 +1123,14 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         currentChannel = channel
         pendingWatchRecordChannelId = channel.id
         repository.saveLastChannelId(channel.id)
+        val favs = repository.getFavorites()
         channelAdapter.activeChannelId = channel.id
-        topSectionsAdapter.updateSelectionState(channel.id, repository.getFavorites())
+        topSectionsAdapter.updateSelectionState(channel.id, favs)
 
         binding.txtCurrentChannelOverlay.text = channel.name
         binding.txtNowPlayingTitle.text = channel.name
         binding.txtAudioOnlyChannel.text = channel.name
+        updateNowPlayingRibbon(channel, favs.contains(channel.id))
         updateNowPlayingGlobalBadge(channel)
 
         if (!isNetworkConnected()) {
@@ -1025,6 +1142,34 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         playerManager.playChannel(channel)
         setControlsVisible(true)
         scheduleHideControls()
+    }
+
+    private fun updateNowPlayingRibbon(channel: Channel, isFav: Boolean) {
+        binding.txtNowPlayingAvatar.text = channel.shortCode
+        binding.txtNowPlayingAvatar.textSize = if (channel.shortCode.length >= 4) 8.5f else 9.5f
+        val baseColor = runCatching { Color.parseColor(channel.badgeColorHex) }
+            .getOrDefault(ContextCompat.getColor(this, R.color.accent_teal_dark))
+        nowPlayingAvatarBg.colors = intArrayOf(baseColor, darkenColor(baseColor, 0.68f))
+
+        val metaParts = buildList {
+            add(channel.category)
+            if (channel.countryCode.isNotEmpty()) {
+                val flag = CountryNames.flagEmoji(channel.countryCode)
+                val name = CountryNames.displayName(channel.countryCode)
+                add(if (flag.isNotEmpty()) "$flag $name" else name)
+            }
+            if (channel.qualityHint.isNotBlank()) add(channel.qualityHint)
+        }
+        binding.txtNowPlayingMeta.text = metaParts.joinToString(" • ")
+        updateNowPlayingFavIcon(isFav)
+    }
+
+    private fun darkenColor(color: Int, factor: Float): Int {
+        val a = Color.alpha(color)
+        val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        return Color.argb(a, r, g, b)
     }
 
     private fun recordWatchIfPending(channelId: String) {
@@ -1090,6 +1235,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         binding.txtStatusMessage.text = message
         binding.progressBuffering.visibility = if (showSpinner) View.VISIBLE else View.GONE
         binding.btnRetryOverlay.visibility = if (showRetry) View.VISIBLE else View.GONE
+        binding.btnNextOnError.visibility = if (showRetry) View.VISIBLE else View.GONE
     }
 
     private fun hideStatus() {
@@ -1125,7 +1271,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             binding.topHeader.visibility = View.VISIBLE
             binding.contentSection.visibility = View.VISIBLE
-            val heightPx = (210 * resources.displayMetrics.density).toInt()
+            val heightPx = (214 * resources.displayMetrics.density).toInt()
             binding.playerContainer.layoutParams = binding.playerContainer.layoutParams.apply {
                 height = heightPx
             }
@@ -1134,99 +1280,193 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         }
     }
 
+    private data class SheetOption(
+        val title: String,
+        val subtitle: String? = null,
+        val isSelected: Boolean = false
+    )
+
+    private fun showOptionListSheet(
+        title: String,
+        subtitle: String? = null,
+        options: List<SheetOption>,
+        onSelect: (Int) -> Unit
+    ) {
+        val sheetBinding = SheetOptionListBinding.inflate(LayoutInflater.from(this))
+        sheetBinding.txtSheetTitle.text = title
+        if (!subtitle.isNullOrBlank()) {
+            sheetBinding.txtSheetSubtitle.text = subtitle
+            sheetBinding.txtSheetSubtitle.visibility = View.VISIBLE
+        } else {
+            sheetBinding.txtSheetSubtitle.visibility = View.GONE
+        }
+
+        val dialog = BottomSheetDialog(this).apply {
+            setContentView(sheetBinding.root)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+        }
+
+        val activeBg = ContextCompat.getColor(this, R.color.bg_card_active)
+        val defaultBg = ContextCompat.getColor(this, R.color.bg_surface)
+        val activeStroke = ContextCompat.getColor(this, R.color.stroke_active)
+        val defaultStroke = ContextCompat.getColor(this, R.color.stroke_subtle)
+
+        val inflater = LayoutInflater.from(this)
+        options.forEachIndexed { index, opt ->
+            val row = ItemSheetOptionBinding.inflate(inflater, sheetBinding.optionsContainer, false)
+            row.txtOptionTitle.text = opt.title
+            if (!opt.subtitle.isNullOrBlank()) {
+                row.txtOptionSubtitle.text = opt.subtitle
+                row.txtOptionSubtitle.visibility = View.VISIBLE
+            }
+            if (opt.isSelected) {
+                row.cardOption.setCardBackgroundColor(activeBg)
+                row.cardOption.strokeColor = activeStroke
+                row.imgOptionCheck.visibility = View.VISIBLE
+            } else {
+                row.cardOption.setCardBackgroundColor(defaultBg)
+                row.cardOption.strokeColor = defaultStroke
+                row.imgOptionCheck.visibility = View.GONE
+            }
+            row.cardOption.setOnClickListener {
+                dialog.dismiss()
+                onSelect(index)
+            }
+            sheetBinding.optionsContainer.addView(row.root)
+        }
+
+        dialog.show()
+    }
+
     private fun showQualityDialog() {
         val qualities = playerManager.getAvailableVideoQualities()
-        val items = mutableListOf(
-            "تلقائي متكيّف (ABR)",
-            "توفير قوي (≤360p)",
-            "صوت فقط (أقل استهلاك للإنترنت)"
+        val options = mutableListOf(
+            SheetOption(
+                title = "تلقائي متكيّف (ABR)",
+                subtitle = "يتكيّف تلقائياً مع سرعة الإنترنت الحالية",
+                isSelected = currentMode == StreamMode.AUTO
+            ),
+            SheetOption(
+                title = "توفير قوي (≤360p)",
+                subtitle = "مثالي للشبكات الضعيفة واستهلاك أقل للبيانات",
+                isSelected = currentMode == StreamMode.ULTRA_LOW
+            ),
+            SheetOption(
+                title = "صوت فقط",
+                subtitle = "إيقاف الفيديو لتوفير أقصى قدر من البيانات",
+                isSelected = currentMode == StreamMode.AUDIO_ONLY
+            )
         )
-        items.addAll(qualities.map { "ثابت: ${it.label}" })
+        options.addAll(
+            qualities.map {
+                SheetOption(
+                    title = "ثابت: ${it.label}",
+                    subtitle = "تثبيت هذه الجودة يدوياً"
+                )
+            }
+        )
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.quality_dialog_title)
-            .setItems(items.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> binding.chipModeAuto.isChecked = true
-                    1 -> binding.chipModeUltraLow.isChecked = true
-                    2 -> binding.chipModeAudioOnly.isChecked = true
-                    else -> {
-                        val selected = qualities[which - 3]
-                        currentMode = StreamMode.AUTO
-                        repository.saveStreamMode(StreamMode.AUTO)
-                        binding.chipModeAuto.isChecked = true
-                        updateAudioOnlyVisuals()
-                        playerManager.selectManualQuality(selected)
-                        Toast.makeText(this, "تم تثبيت الجودة: ${selected.label}", Toast.LENGTH_SHORT).show()
-                    }
+        showOptionListSheet(
+            title = getString(R.string.quality_dialog_title),
+            subtitle = "اختر وضع الجودة المناسب لاتصالك",
+            options = options
+        ) { which ->
+            when (which) {
+                0 -> binding.chipModeAuto.isChecked = true
+                1 -> binding.chipModeUltraLow.isChecked = true
+                2 -> binding.chipModeAudioOnly.isChecked = true
+                else -> {
+                    val selected = qualities[which - 3]
+                    currentMode = StreamMode.AUTO
+                    lastNonAudioMode = StreamMode.AUTO
+                    repository.saveStreamMode(StreamMode.AUTO)
+                    binding.chipModeAuto.isChecked = true
+                    updateAudioOnlyVisuals()
+                    playerManager.selectManualQuality(selected)
+                    Toast.makeText(this, "تم تثبيت الجودة: ${selected.label}", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton(R.string.btn_close, null)
-            .show()
+        }
     }
 
     private fun showBufferDialog() {
         val profiles = BufferProfile.entries
-        val labels = profiles.map { "${it.labelAr}\n${it.descriptionAr}" }.toTypedArray()
-        val checked = profiles.indexOf(currentBufferProfile).coerceAtLeast(0)
+        val options = profiles.map {
+            SheetOption(
+                title = it.labelAr,
+                subtitle = it.descriptionAr,
+                isSelected = it == currentBufferProfile
+            )
+        }
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.buffer_settings_title)
-            .setSingleChoiceItems(labels, checked) { dialog, which ->
-                val chosen = profiles[which]
-                if (chosen != currentBufferProfile) {
-                    currentBufferProfile = chosen
-                    repository.saveBufferProfile(chosen)
-                    playerManager.buildPlayer(currentMode, currentBufferProfile)
-                    binding.playerView.player = playerManager.player
-                    Toast.makeText(this, "تم التبديل إلى: ${chosen.labelAr}", Toast.LENGTH_SHORT).show()
-                }
-                dialog.dismiss()
+        showOptionListSheet(
+            title = getString(R.string.buffer_settings_title),
+            subtitle = "زيادة التخزين المؤقت تقلّل التقطيع في الإنترنت الضعيف",
+            options = options
+        ) { which ->
+            val chosen = profiles[which]
+            if (chosen != currentBufferProfile) {
+                currentBufferProfile = chosen
+                repository.saveBufferProfile(chosen)
+                playerManager.buildPlayer(currentMode, currentBufferProfile)
+                binding.playerView.player = playerManager.player
+                Toast.makeText(this, "تم التبديل إلى: ${chosen.labelAr}", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton(R.string.btn_close, null)
-            .show()
+        }
     }
 
     private fun showManageChannelsMenu() {
-        val options = arrayOf(
-            "دليل الأعلى مشاهدة عالمياً",
-            "إضافة قناة برابط مباشر (.m3u8)",
-            "استيراد قائمة M3U من رابط (قنوات العالم)",
-            "استيراد ملف M3U / TXT من الهاتف",
-            "إدارة القوائم المستوردة (تحديث / حذف)",
-            getString(R.string.menu_reset_stats),
-            "حذف القنوات المضافة فقط",
-            "حول التطبيق"
-        )
+        val sheetBinding = SheetManageChannelsBinding.inflate(LayoutInflater.from(this))
+        val dialog = BottomSheetDialog(this).apply {
+            setContentView(sheetBinding.root)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+        }
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.add_menu_title)
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> showGlobalGuideDialog()
-                    1 -> showAddChannelDialog()
-                    2 -> showImportM3uDialog()
-                    3 -> openM3uFileLauncher.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
-                    4 -> showImportedSourcesDialog()
-                    5 -> confirmResetWatchStats()
-                    6 -> {
-                        lifecycleScope.launch {
-                            withContext(Dispatchers.IO) { repository.clearCustomChannels() }
-                            selectedCountry = COUNTRY_ALL
-                            reloadChannelData()
-                            Toast.makeText(this@MainActivity, "تمت استعادة القائمة الافتراضية", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                    7 -> {
-                        MaterialAlertDialogBuilder(this)
-                            .setTitle("${getString(R.string.app_name)} v1.4.1")
-                            .setMessage("${getString(R.string.legal_note)}\n\nيضم التطبيق تصنيفاً عالمياً للقنوات العربية والأجنبية الأكثر مشاهدة في العالم ولكل تصنيف (مستقل عن سجل المستخدم)، مع استكشاف التصنيفات، ودعم قوائم iptv-org (+10,000 قناة)، وتوفير البيانات وإعادة الاتصال التلقائي.")
-                            .setPositiveButton(R.string.btn_close, null)
-                            .show()
-                    }
-                }
+        sheetBinding.rowGlobalGuide.setOnClickListener {
+            dialog.dismiss()
+            showGlobalGuideDialog()
+        }
+        sheetBinding.rowImportUrl.setOnClickListener {
+            dialog.dismiss()
+            showImportM3uDialog()
+        }
+        sheetBinding.rowImportFile.setOnClickListener {
+            dialog.dismiss()
+            openM3uFileLauncher.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
+        }
+        sheetBinding.rowAddChannel.setOnClickListener {
+            dialog.dismiss()
+            showAddChannelDialog()
+        }
+        sheetBinding.rowManageSources.setOnClickListener {
+            dialog.dismiss()
+            showImportedSourcesDialog()
+        }
+        sheetBinding.rowResetStats.setOnClickListener {
+            dialog.dismiss()
+            confirmResetWatchStats()
+        }
+        sheetBinding.rowClearCustom.setOnClickListener {
+            dialog.dismiss()
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { repository.clearCustomChannels() }
+                selectedCountry = COUNTRY_ALL
+                reloadChannelData()
+                Toast.makeText(this@MainActivity, "تمت استعادة القائمة الافتراضية", Toast.LENGTH_SHORT).show()
             }
-            .show()
+        }
+        sheetBinding.rowAbout.setOnClickListener {
+            dialog.dismiss()
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle("${getString(R.string.app_name)} v1.5.0")
+                .setMessage("${getString(R.string.legal_note)}\n\nيضم التطبيق تصنيفاً عالمياً للقنوات العربية والأجنبية الأكثر مشاهدة في العالم ولكل تصنيف (مستقل عن سجل المستخدم)، مع استكشاف التصنيفات، وأعلام الدول، وواجهة عصرية مع قوائم سفلية مريحة، ودعم قوائم iptv-org (+10,000 قناة)، وتوفير البيانات وإعادة الاتصال التلقائي.")
+                .setPositiveButton(R.string.btn_close, null)
+                .show()
+        }
+
+        dialog.show()
     }
 
     private fun confirmResetWatchStats() {
@@ -1258,7 +1498,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                 Toast.makeText(this@MainActivity, "لا توجد قوائم M3U مستوردة حالياً", Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            val labels = sources.map { src ->
+            val options = sources.map { src ->
                 val shortName = when (src.sourceUrl) {
                     DefaultChannels.PRESET_WORLD_URL -> "كل قنوات العالم (iptv-org)"
                     DefaultChannels.PRESET_DZ_URL -> "قنوات الجزائر (iptv-org)"
@@ -1266,82 +1506,96 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                     DefaultChannels.PRESET_NEWS_URL -> "الأخبار العربية (Free-TV)"
                     else -> src.sourceUrl.removePrefix("https://").removePrefix("http://").take(42)
                 }
-                "$shortName\n${src.count} قناة"
-            }.toTypedArray()
+                SheetOption(
+                    title = shortName,
+                    subtitle = "${src.count} قناة"
+                )
+            }
 
-            MaterialAlertDialogBuilder(this@MainActivity)
-                .setTitle("القوائم المستوردة")
-                .setItems(labels) { _, which ->
-                    showSourceActionsDialog(sources[which])
-                }
-                .setNegativeButton(R.string.btn_close, null)
-                .show()
+            showOptionListSheet(
+                title = "القوائم المستوردة",
+                subtitle = "اضغط على أي قائمة لتحديثها أو حذفها",
+                options = options
+            ) { which ->
+                showSourceActionsDialog(sources[which])
+            }
         }
     }
 
     private fun showSourceActionsDialog(source: PlaylistSource) {
         val isHttp = source.sourceUrl.startsWith("http://") || source.sourceUrl.startsWith("https://")
-        val actions = if (isHttp) {
-            arrayOf("تحديث القائمة من الإنترنت", "حذف هذه القائمة فقط")
-        } else {
-            arrayOf("حذف هذه القائمة فقط")
+        val options = buildList {
+            if (isHttp) {
+                add(SheetOption(title = "تحديث القائمة من الإنترنت", subtitle = "إعادة التحميل واستبدال الروابط القديمة"))
+            }
+            add(SheetOption(title = "حذف هذه القائمة فقط", subtitle = "سيتم حذف ${source.count} قناة من هذا المصدر"))
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("إدارة القائمة (${source.count} قناة)")
-            .setItems(actions) { _, which ->
-                if (isHttp && which == 0) {
-                    importM3uFromUrl(source.sourceUrl)
-                } else {
-                    lifecycleScope.launch {
-                        val removed = withContext(Dispatchers.IO) {
-                            repository.removeChannelsBySource(source.sourceUrl)
-                        }
-                        selectedCountry = COUNTRY_ALL
-                        reloadChannelData()
-                        Toast.makeText(this@MainActivity, "تم حذف $removed قناة", Toast.LENGTH_SHORT).show()
+        showOptionListSheet(
+            title = "إدارة القائمة (${source.count} قناة)",
+            options = options
+        ) { which ->
+            if (isHttp && which == 0) {
+                importM3uFromUrl(source.sourceUrl)
+            } else {
+                lifecycleScope.launch {
+                    val removed = withContext(Dispatchers.IO) {
+                        repository.removeChannelsBySource(source.sourceUrl)
                     }
+                    selectedCountry = COUNTRY_ALL
+                    reloadChannelData()
+                    Toast.makeText(this@MainActivity, "تم حذف $removed قناة", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
+        }
     }
 
     private fun showAddChannelDialog() {
         val dialogBinding = DialogAddChannelBinding.inflate(LayoutInflater.from(this))
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.add_channel_title)
-            .setView(dialogBinding.root)
-            .setPositiveButton(R.string.btn_save) { _, _ ->
-                val name = dialogBinding.edtChannelName.text?.toString()?.trim().orEmpty()
-                val url = dialogBinding.edtChannelUrl.text?.toString()?.trim().orEmpty()
-                val category = dialogBinding.edtChannelCategory.text?.toString()?.trim().orEmpty().ifEmpty { "مخصصة" }
-                if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
-                    Toast.makeText(this, "الرجاء إدخال رابط بث صحيح يبدأ بـ http أو https", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                val finalName = name.ifEmpty { "قناة مخصصة" }
-                val channel = Channel(
-                    id = "custom_${System.currentTimeMillis()}",
-                    name = finalName,
-                    url = url,
-                    category = category,
-                    shortCode = M3uParser.makeShortCode(finalName),
-                    badgeColorHex = "#0D9488",
-                    qualityHint = if (url.contains(".mpd", true)) "DASH" else "مخصصة",
-                    isCustom = true
-                )
-                lifecycleScope.launch {
-                    withContext(Dispatchers.IO) { repository.addCustomChannels(listOf(channel)) }
-                    reloadChannelData()
-                    selectChannel(channel)
-                }
+        val dialog = BottomSheetDialog(this).apply {
+            setContentView(dialogBinding.root)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+        }
+
+        dialogBinding.btnCancelAdd.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnSaveChannel.setOnClickListener {
+            val name = dialogBinding.edtChannelName.text?.toString()?.trim().orEmpty()
+            val url = dialogBinding.edtChannelUrl.text?.toString()?.trim().orEmpty()
+            val category = dialogBinding.edtChannelCategory.text?.toString()?.trim().orEmpty().ifEmpty { "مخصصة" }
+            if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+                Toast.makeText(this, "الرجاء إدخال رابط بث صحيح يبدأ بـ http أو https", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
             }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
+            val finalName = name.ifEmpty { "قناة مخصصة" }
+            val channel = Channel(
+                id = "custom_${System.currentTimeMillis()}",
+                name = finalName,
+                url = url,
+                category = category,
+                shortCode = M3uParser.makeShortCode(finalName),
+                badgeColorHex = "#0D9488",
+                qualityHint = if (url.contains(".mpd", true)) "DASH" else "مخصصة",
+                isCustom = true
+            )
+            dialog.dismiss()
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { repository.addCustomChannels(listOf(channel)) }
+                reloadChannelData()
+                selectChannel(channel)
+            }
+        }
+
+        dialog.show()
     }
 
     private fun showImportM3uDialog() {
         val dialogBinding = DialogImportM3uBinding.inflate(LayoutInflater.from(this))
+        val dialog = BottomSheetDialog(this).apply {
+            setContentView(dialogBinding.root)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+        }
+
         dialogBinding.btnPresetWorld.setOnClickListener {
             dialogBinding.edtM3uUrl.setText(DefaultChannels.PRESET_WORLD_URL)
         }
@@ -1354,20 +1608,18 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         dialogBinding.btnPresetAr.setOnClickListener {
             dialogBinding.edtM3uUrl.setText(DefaultChannels.PRESET_AR_URL)
         }
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.import_m3u_title)
-            .setView(dialogBinding.root)
-            .setPositiveButton(R.string.btn_import) { _, _ ->
-                val url = dialogBinding.edtM3uUrl.text?.toString()?.trim().orEmpty()
-                if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
-                    importM3uFromUrl(url)
-                } else {
-                    Toast.makeText(this, "الرجاء إدخال رابط M3U صحيح يبدأ بـ http أو https", Toast.LENGTH_SHORT).show()
-                }
+        dialogBinding.btnCancelImport.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnStartImport.setOnClickListener {
+            val url = dialogBinding.edtM3uUrl.text?.toString()?.trim().orEmpty()
+            if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+                dialog.dismiss()
+                importM3uFromUrl(url)
+            } else {
+                Toast.makeText(this, "الرجاء إدخال رابط M3U صحيح يبدأ بـ http أو https", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
+        }
+
+        dialog.show()
     }
 
     private fun createProgressDialog(title: String, onCancel: () -> Unit): Pair<AlertDialog, DialogImportProgressBinding> {
@@ -1390,7 +1642,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                 connectTimeout = 20_000
                 readTimeout = 45_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "BathLite/1.4.1 (Android)")
+                setRequestProperty("User-Agent", "BathLite/1.5.0 (Android)")
                 setRequestProperty("Accept", "*/*")
             }
             val code = conn.responseCode

@@ -81,6 +81,19 @@ object CountryNames {
         }
     }
 
+    fun flagEmoji(code: String): String {
+        val normalized = when (val upper = code.trim().uppercase(Locale.ROOT)) {
+            "UK" -> "GB"
+            else -> upper
+        }
+        if (normalized.length != 2 || normalized[0] !in 'A'..'Z' || normalized[1] !in 'A'..'Z') {
+            return ""
+        }
+        val first = Character.codePointAt(normalized, 0) - 'A'.code + 0x1F1E6
+        val second = Character.codePointAt(normalized, 1) - 'A'.code + 0x1F1E6
+        return String(Character.toChars(first)) + String(Character.toChars(second))
+    }
+
     val priorityOrder = listOf(
         "DZ", "MA", "TN", "LY", "EG", "SA", "AE", "QA", "KW", "IQ", "JO", "LB", "PS", "SY",
         "YE", "OM", "BH", "SD", "MR", "FR", "UK", "GB", "US", "ES", "IT", "DE", "TR"
