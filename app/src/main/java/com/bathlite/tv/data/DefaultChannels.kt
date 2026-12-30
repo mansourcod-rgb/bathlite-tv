@@ -8,7 +8,7 @@ import com.bathlite.tv.model.Channel
  * from first launch (even before importing the 10,000+ channel iptv-org index).
  */
 object DefaultChannels {
-
+    const val TV96_MATCHES_URL = "https://my.tv96.org/?m=1"
     const val PRESET_WORLD_URL = "https://iptv-org.github.io/iptv/index.m3u"
     const val PRESET_DZ_URL = "https://iptv-org.github.io/iptv/countries/dz.m3u"
     const val PRESET_AR_URL = "https://iptv-org.github.io/iptv/languages/ara.m3u"

@@ -1,5 +1,6 @@
 package com.bathlite.tv
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -7,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -379,6 +381,15 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         binding.btnGlobalInfo.setOnClickListener { showGlobalInfoDialog() }
         binding.btnBufferSettings.setOnClickListener { showBufferDialog() }
         binding.btnManageChannels.setOnClickListener { showManageChannelsMenu() }
+    }
+
+    private fun openTv96Matches() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DefaultChannels.TV96_MATCHES_URL))
+        runCatching {
+            startActivity(Intent.createChooser(intent, getString(R.string.tv96_matches_title)))
+        }.onFailure {
+            Toast.makeText(this, R.string.tv96_open_error, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showGlobalInfoDialog() {
@@ -1427,6 +1438,10 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         sheetBinding.rowGlobalGuide.setOnClickListener {
             dialog.dismiss()
             showGlobalGuideDialog()
+        }
+        sheetBinding.rowTv96.setOnClickListener {
+            dialog.dismiss()
+            openTv96Matches()
         }
         sheetBinding.rowImportUrl.setOnClickListener {
             dialog.dismiss()
