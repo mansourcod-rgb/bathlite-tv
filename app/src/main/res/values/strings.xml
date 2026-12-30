@@ -126,8 +126,10 @@
     <!-- v1.5.0 UI Polish Strings -->
     <string name="action_add_short">إضافة</string>
     <string name="tv96_matches_title">مشاهدة المباريات عبر Tv96</string>
-    <string name="tv96_matches_subtitle">افتح الجدول المباشر والمباريات من موقع Tv96</string>
+    <string name="tv96_matches_subtitle">شاهد الجدول المباشر والمباريات داخل التطبيق</string>
     <string name="tv96_open_error">تعذّر فتح موقع Tv96. تحقق من وجود متصفح أو من الاتصال بالإنترنت.</string>
+    <string name="tv96_close">إغلاق المباريات</string>
+    <string name="tv96_reload">إعادة تحميل المباريات</string>
     <string name="btn_aspect_ratio">أبعاد الصورة</string>
     <string name="btn_back_to_video">العودة للفيديو</string>
     <string name="btn_next_channel">القناة التالية</string>
