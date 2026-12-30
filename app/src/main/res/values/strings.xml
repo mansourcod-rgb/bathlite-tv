@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">بث لايت</string>
     <string name="app_subtitle">تلفاز مباشر للإنترنت الضعيف</string>
-    <string name="app_version_pill">v1.4</string>
+    <string name="app_version_pill">v1.4.1</string>
 
     <string name="search_hint">ابحث عن قناة أو دولة أو تصنيف…</string>
     <string name="cat_all">الكل</string>

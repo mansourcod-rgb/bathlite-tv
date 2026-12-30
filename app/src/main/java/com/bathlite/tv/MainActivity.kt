@@ -1219,7 +1219,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                     }
                     7 -> {
                         MaterialAlertDialogBuilder(this)
-                            .setTitle("${getString(R.string.app_name)} v1.4.0")
+                            .setTitle("${getString(R.string.app_name)} v1.4.1")
                             .setMessage("${getString(R.string.legal_note)}\n\nيضم التطبيق تصنيفاً عالمياً للقنوات العربية والأجنبية الأكثر مشاهدة في العالم ولكل تصنيف (مستقل عن سجل المستخدم)، مع استكشاف التصنيفات، ودعم قوائم iptv-org (+10,000 قناة)، وتوفير البيانات وإعادة الاتصال التلقائي.")
                             .setPositiveButton(R.string.btn_close, null)
                             .show()
@@ -1390,7 +1390,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                 connectTimeout = 20_000
                 readTimeout = 45_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "BathLite/1.4 (Android)")
+                setRequestProperty("User-Agent", "BathLite/1.4.1 (Android)")
                 setRequestProperty("Accept", "*/*")
             }
             val code = conn.responseCode
