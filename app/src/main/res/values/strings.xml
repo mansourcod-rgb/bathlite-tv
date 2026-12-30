@@ -63,4 +63,32 @@
     <string name="quality_dialog_title">اختيار جودة البث</string>
     <string name="add_menu_title">إدارة القنوات</string>
     <string name="legal_note">يدعم التطبيق القنوات المفتوحة والقانونية وروابط M3U/M3U8 التي تضيفها بنفسك فقط.</string>
+
+    <string name="tab_top_watched">الأكثر مشاهدة</string>
+    <string name="tab_all_channels">كل القنوات</string>
+    <string name="scope_all">الكل</string>
+    <string name="scope_arabic">عربية</string>
+    <string name="scope_foreign">أجنبية</string>
+    <string name="scope_by_category">حسب التصنيف</string>
+    <string name="sort_popular">الأكثر مشاهدة</string>
+    <string name="sort_default">الترتيب الافتراضي</string>
+
+    <string name="top_arabic_title">أكثر القنوات العربية مشاهدة</string>
+    <string name="top_foreign_title">أكثر القنوات الأجنبية مشاهدة</string>
+    <string name="top_categories_header">الأكثر مشاهدة من كل تصنيف</string>
+    <string name="top_categories_subtitle">أعلى القنوات مشاهدة وشهرة في كل تصنيف</string>
+    <string name="top_stats_arabic">عربية</string>
+    <string name="top_stats_foreign">أجنبية</string>
+    <string name="top_stats_views">مشاهداتك</string>
+    <string name="top_stats_note">الترتيب يجمع سجل مشاهداتك المحلي ثم القنوات الأشهر</string>
+    <string name="btn_see_all">عرض الكل</string>
+    <string name="badge_popular">رائج</string>
+    <string name="empty_foreign_title">لا توجد قنوات أجنبية مضافة بعد</string>
+    <string name="empty_foreign_desc">استورد قائمة قنوات العالم (+11,000 قناة مجانية) لعرض أكثر القنوات الأجنبية مشاهدة وتصنيفها تلقائياً.</string>
+    <string name="btn_import_world_now">استيراد قنوات العالم</string>
+    <string name="menu_reset_stats">إعادة ضبط سجل المشاهدة</string>
+    <string name="reset_stats_confirm_title">إعادة ضبط سجل المشاهدة</string>
+    <string name="reset_stats_confirm_msg">هل تريد مسح عدد المشاهدات ومدة المشاهدة المحلية لجميع القنوات؟ لن يتم حذف أي قناة.</string>
+    <string name="btn_reset">إعادة ضبط</string>
+    <string name="stats_reset_done">تمت إعادة ضبط سجل المشاهدة</string>
 </resources>

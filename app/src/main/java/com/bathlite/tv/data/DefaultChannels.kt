@@ -21,7 +21,8 @@ object DefaultChannels {
             category = "الجزائر",
             shortCode = "AL24",
             badgeColorHex = "#0D9488",
-            qualityHint = "240p+"
+            qualityHint = "240p+",
+            countryCode = "DZ"
         ),
         Channel(
             id = "al_arabiya",
@@ -30,7 +31,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "عربية",
             badgeColorHex = "#7C3AED",
-            qualityHint = "240p•328k"
+            qualityHint = "240p•328k",
+            countryCode = "SA"
         ),
         Channel(
             id = "asharq_news",
@@ -39,7 +41,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "الشرق",
             badgeColorHex = "#0284C7",
-            qualityHint = "صوت•240p+"
+            qualityHint = "صوت•240p+",
+            countryCode = "SA"
         ),
         Channel(
             id = "al_jazeera",
@@ -48,7 +51,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "AJ",
             badgeColorHex = "#D97706",
-            qualityHint = "360p+"
+            qualityHint = "360p+",
+            countryCode = "QA"
         ),
         Channel(
             id = "al_hadath",
@@ -57,7 +61,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "الحدث",
             badgeColorHex = "#DC2626",
-            qualityHint = "240p+"
+            qualityHint = "240p+",
+            countryCode = "SA"
         ),
         Channel(
             id = "sky_news_ar",
@@ -66,7 +71,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "SNA",
             badgeColorHex = "#E11D48",
-            qualityHint = "234p+"
+            qualityHint = "234p+",
+            countryCode = "AE"
         ),
         Channel(
             id = "dw_arabic",
@@ -75,7 +81,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "DW",
             badgeColorHex = "#2563EB",
-            qualityHint = "270p+"
+            qualityHint = "270p+",
+            countryCode = "DE"
         ),
         Channel(
             id = "al_araby_1",
@@ -84,7 +91,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "عربي1",
             badgeColorHex = "#059669",
-            qualityHint = "240p+"
+            qualityHint = "240p+",
+            countryCode = "QA"
         ),
         Channel(
             id = "rt_arabic",
@@ -93,7 +101,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "RT",
             badgeColorHex = "#4F46E5",
-            qualityHint = "360p+"
+            qualityHint = "360p+",
+            countryCode = "RU"
         ),
         Channel(
             id = "france24_ar",
@@ -102,7 +111,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "F24",
             badgeColorHex = "#0EA5E9",
-            qualityHint = "HLS"
+            qualityHint = "HLS",
+            countryCode = "FR"
         ),
         Channel(
             id = "sahara_24",
@@ -111,7 +121,8 @@ object DefaultChannels {
             category = "أخبار",
             shortCode = "S24",
             badgeColorHex = "#B45309",
-            qualityHint = "HLS"
+            qualityHint = "HLS",
+            countryCode = "MR"
         ),
         Channel(
             id = "al_araby_2",
@@ -120,7 +131,8 @@ object DefaultChannels {
             category = "منوعات",
             shortCode = "عربي2",
             badgeColorHex = "#10B981",
-            qualityHint = "480p+"
+            qualityHint = "480p+",
+            countryCode = "QA"
         ),
         Channel(
             id = "qatar_quran",
@@ -129,7 +141,8 @@ object DefaultChannels {
             category = "دينية",
             shortCode = "قرآن",
             badgeColorHex = "#15803D",
-            qualityHint = "360p+"
+            qualityHint = "360p+",
+            countryCode = "QA"
         ),
         Channel(
             id = "makkah_tv",
@@ -138,7 +151,8 @@ object DefaultChannels {
             category = "دينية",
             shortCode = "مكة",
             badgeColorHex = "#166534",
-            qualityHint = "مباشر"
+            qualityHint = "مباشر",
+            countryCode = "SA"
         ),
         Channel(
             id = "sharjah_quran",
@@ -147,7 +161,8 @@ object DefaultChannels {
             category = "دينية",
             shortCode = "إذاعة",
             badgeColorHex = "#0F766E",
-            qualityHint = "صوت خفيف"
+            qualityHint = "صوت خفيف",
+            countryCode = "AE"
         )
     )
 }

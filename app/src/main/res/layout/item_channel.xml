@@ -89,6 +89,20 @@
                     android:textColor="@color/accent_teal"
                     android:textDirection="ltr"
                     android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/txtWatchBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1dp"
+                    android:textColor="@color/accent_amber"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 

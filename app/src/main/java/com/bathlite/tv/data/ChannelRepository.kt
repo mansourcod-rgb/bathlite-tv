@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.bathlite.tv.model.Channel
+import com.bathlite.tv.model.ChannelStats
 import com.bathlite.tv.player.BufferProfile
 import com.bathlite.tv.player.StreamMode
 import org.json.JSONArray
@@ -242,6 +243,104 @@ class ChannelRepository(context: Context) {
         prefs.edit().putString(KEY_LAST_CHANNEL, channelId).apply()
     }
 
+    fun loadChannelStats(): Map<String, ChannelStats> {
+        val db = dbHelper.readableDatabase
+        val map = HashMap<String, ChannelStats>()
+        db.rawQuery(
+            """
+            SELECT channel_id, watch_count, total_watch_ms, last_watched_at
+            FROM $TABLE_STATS
+            """.trimIndent(),
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                map[id] = ChannelStats(
+                    channelId = id,
+                    watchCount = c.getInt(1),
+                    totalWatchMs = c.getLong(2),
+                    lastWatchedAt = c.getLong(3)
+                )
+            }
+        }
+        return map
+    }
+
+    fun recordChannelWatch(channelId: String, timestampMs: Long = System.currentTimeMillis()): ChannelStats {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        return try {
+            val current = readChannelStatsRow(db, channelId)
+            val updated = current.copy(
+                watchCount = current.watchCount + 1,
+                lastWatchedAt = timestampMs
+            )
+            writeChannelStatsRow(db, updated)
+            db.setTransactionSuccessful()
+            updated
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun addChannelWatchDuration(
+        channelId: String,
+        durationMs: Long,
+        timestampMs: Long = System.currentTimeMillis()
+    ): ChannelStats? {
+        if (durationMs < 1_000L) return null
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        return try {
+            val current = readChannelStatsRow(db, channelId)
+            val updated = current.copy(
+                totalWatchMs = current.totalWatchMs + durationMs,
+                lastWatchedAt = timestampMs
+            )
+            writeChannelStatsRow(db, updated)
+            db.setTransactionSuccessful()
+            updated
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun writeChannelStatsRow(db: SQLiteDatabase, stats: ChannelStats) {
+        val values = android.content.ContentValues().apply {
+            put("channel_id", stats.channelId)
+            put("watch_count", stats.watchCount)
+            put("total_watch_ms", stats.totalWatchMs)
+            put("last_watched_at", stats.lastWatchedAt)
+        }
+        db.insertWithOnConflict(TABLE_STATS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun readChannelStatsRow(db: SQLiteDatabase, channelId: String): ChannelStats {
+        db.rawQuery(
+            """
+            SELECT watch_count, total_watch_ms, last_watched_at
+            FROM $TABLE_STATS
+            WHERE channel_id = ?
+            """.trimIndent(),
+            arrayOf(channelId)
+        ).use { c ->
+            return if (c.moveToFirst()) {
+                ChannelStats(
+                    channelId = channelId,
+                    watchCount = c.getInt(0),
+                    totalWatchMs = c.getLong(1),
+                    lastWatchedAt = c.getLong(2)
+                )
+            } else {
+                ChannelStats(channelId = channelId)
+            }
+        }
+    }
+
+    fun clearChannelStats() {
+        dbHelper.writableDatabase.delete(TABLE_STATS, null, null)
+    }
+
     private class ChannelDatabase(context: Context) :
         SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
 
@@ -267,10 +366,27 @@ class ChannelRepository(context: Context) {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_channels_source ON $TABLE_CHANNELS(source_url)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_channels_country ON $TABLE_CHANNELS(country_code)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_channels_category ON $TABLE_CHANNELS(category)")
+            createStatsTable(db)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             onCreate(db)
+            if (oldVersion < 2) {
+                createStatsTable(db)
+            }
+        }
+
+        private fun createStatsTable(db: SQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS $TABLE_STATS (
+                    channel_id TEXT PRIMARY KEY,
+                    watch_count INTEGER NOT NULL DEFAULT 0,
+                    total_watch_ms INTEGER NOT NULL DEFAULT 0,
+                    last_watched_at INTEGER NOT NULL DEFAULT 0
+                )
+                """.trimIndent()
+            )
         }
     }
 
@@ -283,7 +399,8 @@ class ChannelRepository(context: Context) {
         private const val KEY_LAST_CHANNEL = "last_channel_id"
 
         private const val DB_NAME = "bathlite_channels.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val TABLE_CHANNELS = "custom_channels"
+        private const val TABLE_STATS = "channel_stats"
     }
 }

@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bathlite.tv.R
 import com.bathlite.tv.databinding.ItemChannelBinding
 import com.bathlite.tv.model.Channel
+import com.bathlite.tv.model.ChannelStats
 
 class ChannelAdapter(
     private val onChannelClick: (Channel) -> Unit,
@@ -30,12 +31,23 @@ class ChannelAdapter(
         }
 
     private var favoriteIds: Set<String> = emptySet()
+    private var statsMap: Map<String, ChannelStats> = emptyMap()
 
     fun setFavorites(newFavorites: Set<String>) {
         if (favoriteIds != newFavorites) {
             favoriteIds = newFavorites
             notifyDataSetChanged()
         }
+    }
+
+    fun setStats(newStats: Map<String, ChannelStats>) {
+        statsMap = newStats
+        notifyDataSetChanged()
+    }
+
+    fun updateStat(channelId: String, newStats: Map<String, ChannelStats>) {
+        statsMap = newStats
+        notifyById(channelId)
     }
 
     /**
@@ -78,6 +90,7 @@ class ChannelAdapter(
             val ctx = binding.root.context
             val isActive = channel.id == activeChannelId
             val isFav = favoriteIds.contains(channel.id)
+            val stats = statsMap[channel.id]
 
             binding.txtChannelName.text = channel.name
             val metaParts = buildList {
@@ -87,6 +100,12 @@ class ChannelAdapter(
             }
             binding.txtCategory.text = metaParts.joinToString(" • ")
             binding.txtQualityBadge.text = channel.qualityHint
+            if (stats != null && stats.hasHistory) {
+                binding.txtWatchBadge.text = stats.formatCompactBadge()
+                binding.txtWatchBadge.visibility = View.VISIBLE
+            } else {
+                binding.txtWatchBadge.visibility = View.GONE
+            }
             binding.txtAvatar.text = channel.shortCode
             binding.txtAvatar.textSize = if (channel.shortCode.length >= 4) 11f else 13f
 

@@ -8,6 +8,7 @@ import android.net.NetworkRequest
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -17,12 +18,15 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.bathlite.tv.data.ChannelOrigin
+import com.bathlite.tv.data.ChannelPopularity
 import com.bathlite.tv.data.ChannelRepository
 import com.bathlite.tv.data.CountryNames
 import com.bathlite.tv.data.DefaultChannels
@@ -34,10 +38,13 @@ import com.bathlite.tv.databinding.DialogCountryFilterBinding
 import com.bathlite.tv.databinding.DialogImportM3uBinding
 import com.bathlite.tv.databinding.DialogImportProgressBinding
 import com.bathlite.tv.model.Channel
+import com.bathlite.tv.model.ChannelStats
 import com.bathlite.tv.player.BufferProfile
 import com.bathlite.tv.player.PlayerManager
 import com.bathlite.tv.player.StreamMode
 import com.bathlite.tv.ui.ChannelAdapter
+import com.bathlite.tv.ui.TopSectionItem
+import com.bathlite.tv.ui.TopSectionsAdapter
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,19 +66,33 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     private lateinit var repository: ChannelRepository
     private lateinit var playerManager: PlayerManager
     private lateinit var channelAdapter: ChannelAdapter
+    private lateinit var topSectionsAdapter: TopSectionsAdapter
+
+    private enum class TopScope { ALL, ARABIC, FOREIGN, CATEGORIES }
 
     private var allChannels: List<Channel> = DefaultChannels.list
     private var filteredChannels: List<Channel> = DefaultChannels.list
     private var currentChannel: Channel? = null
     private var selectedCategory: String = CATEGORY_ALL
     private var selectedCountry: String = COUNTRY_ALL
+    private var selectedOrigin: ChannelOrigin = ChannelOrigin.ALL
+    private var sortByPopularity: Boolean = false
+    private var selectedTopScope: TopScope = TopScope.ALL
+    private var showingTopTab: Boolean = true
+    private var suppressFilterCallbacks: Boolean = false
     private var searchQuery: String = ""
     private var currentMode: StreamMode = StreamMode.ULTRA_LOW
     private var currentBufferProfile: BufferProfile = BufferProfile.STABLE
     private var isFullscreen: Boolean = false
     private var controlsVisible: Boolean = true
 
+    private var channelStats: MutableMap<String, ChannelStats> = HashMap()
+    private var pendingWatchRecordChannelId: String? = null
+    private var activeWatchChannelId: String? = null
+    private var activeWatchStartElapsedMs: Long = 0L
+
     private var filterJob: Job? = null
+    private var topSectionsJob: Job? = null
     private var searchJob: Job? = null
     private var importJob: Job? = null
 
@@ -106,6 +127,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         playerManager = PlayerManager(this, this)
 
         setupRecyclerView()
+        setupViewSwitcher()
         setupHeaderAndDialogs()
         setupPlayerControls()
         setupModeChips()
@@ -113,9 +135,11 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         setupBackNavigation()
         registerNetworkMonitor()
 
-        // Show defaults immediately so startup is instant, then load saved SQLite channels asynchronously
+        // Show defaults immediately so startup is instant, then load saved SQLite channels + stats asynchronously
         channelAdapter.setFavorites(repository.getFavorites())
+        setActiveTab(showTop = true)
         applyFilters(immediate = true)
+        rebuildTopSections()
 
         playerManager.buildPlayer(currentMode, currentBufferProfile)
         binding.playerView.player = playerManager.player
@@ -130,18 +154,24 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     }
 
     private fun setupRecyclerView() {
+        val onFavoriteToggle: (Channel) -> Unit = { channel ->
+            val added = repository.toggleFavorite(channel.id)
+            val favs = repository.getFavorites()
+            channelAdapter.updateFavorite(channel.id, favs)
+            topSectionsAdapter.updateSelectionState(currentChannel?.id, favs, channelStats)
+            if (selectedCategory == CATEGORY_FAV) applyFilters(immediate = true)
+            val msg = if (added) "أُضيفت إلى المفضلة" else "أُزيلت من المفضلة"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+
+        val onLongDelete: (Channel) -> Unit = { channel ->
+            confirmDeleteCustomChannel(channel)
+        }
+
         channelAdapter = ChannelAdapter(
             onChannelClick = { selectChannel(it) },
-            onFavoriteClick = { channel ->
-                val added = repository.toggleFavorite(channel.id)
-                channelAdapter.updateFavorite(channel.id, repository.getFavorites())
-                if (selectedCategory == CATEGORY_FAV) applyFilters(immediate = true)
-                val msg = if (added) "أُضيفت إلى المفضلة" else "أُزيلت من المفضلة"
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-            },
-            onCustomLongClick = { channel ->
-                confirmDeleteCustomChannel(channel)
-            }
+            onFavoriteClick = onFavoriteToggle,
+            onCustomLongClick = onLongDelete
         )
         binding.rvChannels.apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
@@ -149,6 +179,103 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             setHasFixedSize(false)
             itemAnimator = null
         }
+
+        topSectionsAdapter = TopSectionsAdapter(
+            onChannelClick = { selectChannel(it) },
+            onFavoriteClick = onFavoriteToggle,
+            onCustomLongClick = onLongDelete,
+            onSeeAllClick = { section -> navigateFromSectionSeeAll(section) },
+            onImportWorldClick = { importM3uFromUrl(DefaultChannels.PRESET_WORLD_URL) }
+        )
+        binding.rvTopChannels.apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = topSectionsAdapter
+            setHasFixedSize(false)
+            itemAnimator = null
+        }
+    }
+
+    private fun setupViewSwitcher() {
+        binding.tabTopWatched.setOnClickListener { setActiveTab(showTop = true) }
+        binding.tabAllChannels.setOnClickListener { setActiveTab(showTop = false) }
+
+        binding.chipGroupTopScope.setOnCheckedStateChangeListener { _, checkedIds ->
+            selectedTopScope = when (checkedIds.firstOrNull()) {
+                R.id.chipTopArabic -> TopScope.ARABIC
+                R.id.chipTopForeign -> TopScope.FOREIGN
+                R.id.chipTopCategories -> TopScope.CATEGORIES
+                else -> TopScope.ALL
+            }
+            rebuildTopSections()
+        }
+    }
+
+    private fun setActiveTab(showTop: Boolean) {
+        showingTopTab = showTop
+        binding.topChannelsSection.visibility = if (showTop) View.VISIBLE else View.GONE
+        binding.allChannelsSection.visibility = if (showTop) View.GONE else View.VISIBLE
+
+        val activeText = ContextCompat.getColor(this, R.color.bg_obsidian)
+        val inactiveText = ContextCompat.getColor(this, R.color.text_secondary)
+
+        if (showTop) {
+            binding.tabTopWatched.setBackgroundResource(R.drawable.bg_segmented_active)
+            binding.tabAllChannels.background = null
+            binding.iconTabTop.setColorFilter(activeText)
+            binding.txtTabTop.setTextColor(activeText)
+            binding.iconTabAll.setColorFilter(inactiveText)
+            binding.txtTabAll.setTextColor(inactiveText)
+            rebuildTopSections()
+        } else {
+            binding.tabTopWatched.background = null
+            binding.tabAllChannels.setBackgroundResource(R.drawable.bg_segmented_active)
+            binding.iconTabTop.setColorFilter(inactiveText)
+            binding.txtTabTop.setTextColor(inactiveText)
+            binding.iconTabAll.setColorFilter(activeText)
+            binding.txtTabAll.setTextColor(activeText)
+        }
+    }
+
+    private fun navigateFromSectionSeeAll(section: TopSectionItem.CarouselSection) {
+        suppressFilterCallbacks = true
+        try {
+            selectedOrigin = section.targetOrigin
+            when (section.targetOrigin) {
+                ChannelOrigin.ALL -> binding.chipOriginAll.isChecked = true
+                ChannelOrigin.ARABIC -> binding.chipOriginArabic.isChecked = true
+                ChannelOrigin.FOREIGN -> binding.chipOriginForeign.isChecked = true
+            }
+
+            selectedCategory = section.targetCategory ?: CATEGORY_ALL
+            binding.chipGroupCategories.check(categoryChipIdFor(selectedCategory))
+
+            selectedCountry = COUNTRY_ALL
+            updateCountryButtonText()
+
+            sortByPopularity = true
+            binding.chipSortPopular.isChecked = true
+            binding.edtSearch.setText("")
+            searchQuery = ""
+        } finally {
+            suppressFilterCallbacks = false
+        }
+        setActiveTab(showTop = false)
+        applyFilters(immediate = true)
+    }
+
+    private fun categoryChipIdFor(category: String): Int = when (category) {
+        CATEGORY_FAV -> R.id.chipCatFav
+        "الجزائر" -> R.id.chipCatAlgeria
+        "أخبار" -> R.id.chipCatNews
+        "رياضة" -> R.id.chipCatSports
+        "أفلام ومسلسلات" -> R.id.chipCatMovies
+        "أطفال" -> R.id.chipCatKids
+        "دينية" -> R.id.chipCatReligion
+        "وثائقيات" -> R.id.chipCatDocs
+        "موسيقى" -> R.id.chipCatMusic
+        "منوعات" -> R.id.chipCatCulture
+        CATEGORY_CUSTOM -> R.id.chipCatCustom
+        else -> R.id.chipCatAll
     }
 
     private fun setupHeaderAndDialogs() {
@@ -221,6 +348,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         binding.edtSearch.addTextChangedListener { editable ->
             val newQuery = editable?.toString()?.trim().orEmpty()
             binding.btnClearSearch.visibility = if (newQuery.isNotEmpty()) View.VISIBLE else View.GONE
+            if (suppressFilterCallbacks) return@addTextChangedListener
             if (newQuery != searchQuery) {
                 searchQuery = newQuery
                 searchJob?.cancel()
@@ -239,7 +367,24 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             showCountryFilterDialog()
         }
 
+        binding.chipGroupOrigin.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (suppressFilterCallbacks) return@setOnCheckedStateChangeListener
+            selectedOrigin = when (checkedIds.firstOrNull()) {
+                R.id.chipOriginArabic -> ChannelOrigin.ARABIC
+                R.id.chipOriginForeign -> ChannelOrigin.FOREIGN
+                else -> ChannelOrigin.ALL
+            }
+            applyFilters(immediate = true)
+        }
+
+        binding.chipSortPopular.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressFilterCallbacks) return@setOnCheckedChangeListener
+            sortByPopularity = isChecked
+            applyFilters(immediate = true)
+        }
+
         binding.chipGroupCategories.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (suppressFilterCallbacks) return@setOnCheckedStateChangeListener
             selectedCategory = when (checkedIds.firstOrNull()) {
                 R.id.chipCatFav -> CATEGORY_FAV
                 R.id.chipCatAlgeria -> "الجزائر"
@@ -282,28 +427,160 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
 
     private fun reloadChannelData(onLoaded: ((List<Channel>) -> Unit)? = null) {
         lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                repository.loadAllChannels()
+            val (loaded, stats) = withContext(Dispatchers.IO) {
+                repository.loadAllChannels() to repository.loadChannelStats()
             }
             allChannels = loaded
+            channelStats = HashMap(stats)
             channelAdapter.setFavorites(repository.getFavorites())
+            channelAdapter.setStats(channelStats)
             updateCountryButtonText()
             applyFilters(immediate = true)
+            rebuildTopSections()
             onLoaded?.invoke(loaded)
+        }
+    }
+
+    private fun rebuildTopSections() {
+        val snapshot = allChannels
+        val statsSnapshot = HashMap(channelStats)
+        val favs = repository.getFavorites()
+        val scope = selectedTopScope
+        val activeId = currentChannel?.id
+
+        topSectionsJob?.cancel()
+        topSectionsJob = lifecycleScope.launch {
+            val sections = withContext(Dispatchers.Default) {
+                val arabicChannels = ArrayList<Channel>(snapshot.size)
+                val foreignChannels = ArrayList<Channel>(snapshot.size)
+                for (ch in snapshot) {
+                    if (ChannelPopularity.isArabic(ch)) {
+                        arabicChannels.add(ch)
+                    } else {
+                        foreignChannels.add(ch)
+                    }
+                }
+                val totalViews = statsSnapshot.values.sumOf { it.watchCount }
+
+                val items = mutableListOf<TopSectionItem>()
+
+                if (scope != TopScope.CATEGORIES) {
+                    items.add(
+                        TopSectionItem.StatsBanner(
+                            arabicCount = arabicChannels.size,
+                            foreignCount = foreignChannels.size,
+                            totalWatches = totalViews
+                        )
+                    )
+                }
+
+                if (scope == TopScope.ALL || scope == TopScope.ARABIC) {
+                    val topArabic = ChannelPopularity
+                        .sortByPopularity(arabicChannels, statsSnapshot, favs)
+                        .take(MAX_TOP_CAROUSEL_ITEMS)
+                    if (topArabic.isNotEmpty()) {
+                        items.add(
+                            TopSectionItem.CarouselSection(
+                                id = "top_arabic",
+                                title = getString(R.string.top_arabic_title),
+                                totalCount = arabicChannels.size,
+                                accentColorRes = R.color.accent_teal,
+                                channels = topArabic,
+                                targetOrigin = ChannelOrigin.ARABIC,
+                                targetCategory = null
+                            )
+                        )
+                    }
+                }
+
+                if (scope == TopScope.ALL || scope == TopScope.FOREIGN) {
+                    if (foreignChannels.isEmpty()) {
+                        items.add(TopSectionItem.EmptyForeignCta)
+                    } else {
+                        val topForeign = ChannelPopularity
+                            .sortByPopularity(foreignChannels, statsSnapshot, favs)
+                            .take(MAX_TOP_CAROUSEL_ITEMS)
+                        items.add(
+                            TopSectionItem.CarouselSection(
+                                id = "top_foreign",
+                                title = getString(R.string.top_foreign_title),
+                                totalCount = foreignChannels.size,
+                                accentColorRes = R.color.accent_blue,
+                                channels = topForeign,
+                                targetOrigin = ChannelOrigin.FOREIGN,
+                                targetCategory = null
+                            )
+                        )
+                    }
+                }
+
+                val categorySource = when (scope) {
+                    TopScope.ARABIC -> arabicChannels
+                    TopScope.FOREIGN -> foreignChannels
+                    TopScope.ALL, TopScope.CATEGORIES -> snapshot
+                }
+                val categoryOrigin = when (scope) {
+                    TopScope.ARABIC -> ChannelOrigin.ARABIC
+                    TopScope.FOREIGN -> ChannelOrigin.FOREIGN
+                    TopScope.ALL, TopScope.CATEGORIES -> ChannelOrigin.ALL
+                }
+
+                val grouped = categorySource.groupBy { it.category.ifBlank { "منوعات" } }
+                val sortedCategories = ChannelPopularity.sortCategories(grouped.keys)
+                if (sortedCategories.isNotEmpty()) {
+                    val groupSubtitle = when (scope) {
+                        TopScope.ARABIC -> "أعلى القنوات العربية مشاهدة في كل تصنيف"
+                        TopScope.FOREIGN -> "أعلى القنوات الأجنبية مشاهدة في كل تصنيف"
+                        else -> getString(R.string.top_categories_subtitle)
+                    }
+                    items.add(
+                        TopSectionItem.GroupDivider(
+                            title = getString(R.string.top_categories_header),
+                            subtitle = groupSubtitle
+                        )
+                    )
+                    for ((idx, catName) in sortedCategories.withIndex()) {
+                        val catList = grouped[catName].orEmpty()
+                        if (catList.isEmpty()) continue
+                        val topCat = ChannelPopularity
+                            .sortByPopularity(catList, statsSnapshot, favs)
+                            .take(MAX_TOP_CAROUSEL_ITEMS)
+                        val accentRes = CATEGORY_ACCENT_COLORS[idx % CATEGORY_ACCENT_COLORS.size]
+                        items.add(
+                            TopSectionItem.CarouselSection(
+                                id = "cat_${categoryOrigin.name}_$catName",
+                                title = catName,
+                                totalCount = catList.size,
+                                accentColorRes = accentRes,
+                                channels = topCat,
+                                targetOrigin = categoryOrigin,
+                                targetCategory = catName
+                            )
+                        )
+                    }
+                }
+                items
+            }
+            topSectionsAdapter.submitData(sections, activeId, favs, statsSnapshot)
         }
     }
 
     private fun applyFilters(immediate: Boolean = false) {
         val snapshot = allChannels
         val favs = repository.getFavorites()
+        val statsSnapshot = HashMap(channelStats)
         val cat = selectedCategory
         val country = selectedCountry
+        val origin = selectedOrigin
+        val byPopularity = sortByPopularity
         val query = searchQuery.lowercase(Locale.ROOT)
 
         filterJob?.cancel()
         filterJob = lifecycleScope.launch {
             val result = withContext(Dispatchers.Default) {
-                snapshot.filter { ch ->
+                val filtered = snapshot.filter { ch ->
+                    if (!ChannelPopularity.matchesOrigin(ch, origin)) return@filter false
+
                     val catMatch = when (cat) {
                         CATEGORY_ALL -> true
                         CATEGORY_FAV -> favs.contains(ch.id)
@@ -325,6 +602,11 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                         ch.shortCode.lowercase(Locale.ROOT).contains(query) ||
                         ch.countryCode.lowercase(Locale.ROOT) == query ||
                         (ch.countryCode.isNotEmpty() && CountryNames.displayName(ch.countryCode).contains(query))
+                }
+                if (byPopularity) {
+                    ChannelPopularity.sortByPopularity(filtered, statsSnapshot, favs)
+                } else {
+                    filtered
                 }
             }
             filteredChannels = result
@@ -426,9 +708,12 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     }
 
     private fun selectChannel(channel: Channel) {
+        flushActiveWatchDuration()
         currentChannel = channel
+        pendingWatchRecordChannelId = channel.id
         repository.saveLastChannelId(channel.id)
         channelAdapter.activeChannelId = channel.id
+        topSectionsAdapter.updateSelectionState(channel.id, repository.getFavorites(), channelStats)
 
         binding.txtCurrentChannelOverlay.text = channel.name
         binding.txtNowPlayingTitle.text = channel.name
@@ -443,6 +728,47 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         playerManager.playChannel(channel)
         setControlsVisible(true)
         scheduleHideControls()
+    }
+
+    private fun recordWatchIfPending(channelId: String) {
+        if (pendingWatchRecordChannelId != channelId) return
+        pendingWatchRecordChannelId = null
+        lifecycleScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                repository.recordChannelWatch(channelId)
+            }
+            channelStats[channelId] = updated
+            channelAdapter.updateStat(channelId, HashMap(channelStats))
+            if (showingTopTab) {
+                rebuildTopSections()
+            } else {
+                topSectionsAdapter.updateSelectionState(currentChannel?.id, repository.getFavorites(), channelStats)
+            }
+        }
+    }
+
+    private fun startWatchTimerIfNeeded(channelId: String) {
+        if (activeWatchChannelId == channelId && activeWatchStartElapsedMs > 0L) return
+        flushActiveWatchDuration()
+        activeWatchChannelId = channelId
+        activeWatchStartElapsedMs = SystemClock.elapsedRealtime()
+    }
+
+    private fun flushActiveWatchDuration() {
+        val chId = activeWatchChannelId ?: return
+        val startMs = activeWatchStartElapsedMs
+        activeWatchChannelId = null
+        activeWatchStartElapsedMs = 0L
+        if (startMs <= 0L) return
+        val elapsedMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
+        if (elapsedMs < 1_000L) return
+        lifecycleScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                repository.addChannelWatchDuration(chId, elapsedMs)
+            } ?: return@launch
+            channelStats[chId] = updated
+            channelAdapter.updateStat(chId, HashMap(channelStats))
+        }
     }
 
     private fun switchAdjacentChannel(delta: Int) {
@@ -570,6 +896,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             "استيراد قائمة M3U من رابط (قنوات العالم)",
             "استيراد ملف M3U / TXT من الهاتف",
             "إدارة القوائم المستوردة (تحديث / حذف)",
+            getString(R.string.menu_reset_stats),
             "حذف القنوات المضافة فقط",
             "حول التطبيق"
         )
@@ -582,7 +909,8 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                     1 -> showImportM3uDialog()
                     2 -> openM3uFileLauncher.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
                     3 -> showImportedSourcesDialog()
-                    4 -> {
+                    4 -> confirmResetWatchStats()
+                    5 -> {
                         lifecycleScope.launch {
                             withContext(Dispatchers.IO) { repository.clearCustomChannels() }
                             selectedCountry = COUNTRY_ALL
@@ -590,15 +918,36 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                             Toast.makeText(this@MainActivity, "تمت استعادة القائمة الافتراضية", Toast.LENGTH_SHORT).show()
                         }
                     }
-                    5 -> {
+                    6 -> {
                         MaterialAlertDialogBuilder(this)
                             .setTitle(R.string.app_name)
-                            .setMessage("${getString(R.string.legal_note)}\n\nيدعم التطبيق القوائم الضخمة مثل iptv-org مع تصفية حسب الدولة والتصنيف ووضع توفير البيانات وإعادة الاتصال التلقائي.")
+                            .setMessage("${getString(R.string.legal_note)}\n\nيدعم التطبيق القوائم الضخمة مثل iptv-org مع تصفية حسب الدولة والتصنيف ووضع توفير البيانات وإعادة الاتصال التلقائي وعرض أكثر القنوات العربية والأجنبية مشاهدة.")
                             .setPositiveButton(R.string.btn_close, null)
                             .show()
                     }
                 }
             }
+            .show()
+    }
+
+    private fun confirmResetWatchStats() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.reset_stats_confirm_title)
+            .setMessage(R.string.reset_stats_confirm_msg)
+            .setPositiveButton(R.string.btn_reset) { _, _ ->
+                activeWatchChannelId = null
+                activeWatchStartElapsedMs = 0L
+                pendingWatchRecordChannelId = null
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { repository.clearChannelStats() }
+                    channelStats.clear()
+                    channelAdapter.setStats(emptyMap())
+                    applyFilters(immediate = true)
+                    rebuildTopSections()
+                    Toast.makeText(this@MainActivity, R.string.stats_reset_done, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
             .show()
     }
 
@@ -905,18 +1254,28 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     override fun onPlaybackStateChanged(isBuffering: Boolean, isPlaying: Boolean, isReady: Boolean) {
         runOnUiThread {
             if (isBuffering) {
+                flushActiveWatchDuration()
                 showStatus(getString(R.string.status_buffering), showSpinner = true, showRetry = false)
                 binding.txtLiveBadge.text = "تحميل…"
             } else if (isReady) {
                 hideStatus()
                 binding.btnPlayPause.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
                 binding.txtLiveBadge.text = if (isPlaying) getString(R.string.status_live) else getString(R.string.status_paused)
+                currentChannel?.let { ch ->
+                    if (isPlaying) {
+                        recordWatchIfPending(ch.id)
+                        startWatchTimerIfNeeded(ch.id)
+                    } else {
+                        flushActiveWatchDuration()
+                    }
+                }
             }
         }
     }
 
     override fun onReconnecting(attempt: Int, maxAttempts: Int) {
         runOnUiThread {
+            flushActiveWatchDuration()
             showStatus(
                 getString(R.string.status_reconnecting, attempt, maxAttempts),
                 showSpinner = true,
@@ -928,6 +1287,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
 
     override fun onPlaybackError(message: String) {
         runOnUiThread {
+            flushActiveWatchDuration()
             showStatus(message, showSpinner = false, showRetry = true)
             binding.txtLiveBadge.text = "متوقف"
         }
@@ -948,13 +1308,16 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     // endregion
 
     override fun onStop() {
+        flushActiveWatchDuration()
         super.onStop()
         playerManager.pausePlayback()
     }
 
     override fun onDestroy() {
+        flushActiveWatchDuration()
         importJob?.cancel()
         filterJob?.cancel()
+        topSectionsJob?.cancel()
         searchJob?.cancel()
         uiHandler.removeCallbacksAndMessages(null)
         connectivityManager?.let {
@@ -969,5 +1332,14 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         private const val CATEGORY_FAV = "FAV"
         private const val CATEGORY_CUSTOM = "CUSTOM"
         private const val COUNTRY_ALL = "ALL"
+        private const val MAX_TOP_CAROUSEL_ITEMS = 12
+
+        private val CATEGORY_ACCENT_COLORS = intArrayOf(
+            R.color.accent_teal,
+            R.color.accent_amber,
+            R.color.accent_blue,
+            R.color.accent_green,
+            R.color.accent_red
+        )
     }
 }
