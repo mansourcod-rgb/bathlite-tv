@@ -20,6 +20,7 @@ object M3uParser {
     private val httpReferrerAttrRegex = Regex("""http-referrer="([^"]*)"""", RegexOption.IGNORE_CASE)
     private val httpUserAgentAttrRegex = Regex("""http-user-agent="([^"]*)"""", RegexOption.IGNORE_CASE)
     private val countryFromIdRegex = Regex("""\.([a-zA-Z]{2})(?:@|$)""")
+    private val xtreamNumericUrlRegex = Regex("""^https?://[^/]+/[^/]+/[^/]+/\d+/?$""", RegexOption.IGNORE_CASE)
     private val cleanShortCodeRegex = Regex("""[^\p{L}\p{N}\s]""")
     private val whitespaceRegex = Regex("""\s+""")
 
@@ -89,7 +90,9 @@ object M3uParser {
                     pendingRawGroup = rawGroup
 
                     val tvgId = tvgIdRegex.find(headerPart)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-                    pendingCountry = extractCountryCode(tvgId)
+                    pendingCountry = extractCountryCode(tvgId).ifEmpty {
+                        inferCountryFromMetadata(rawGroup, pendingName.orEmpty())
+                    }
 
                     pendingReferrer = httpReferrerAttrRegex.find(headerPart)
                         ?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
@@ -130,8 +133,14 @@ object M3uParser {
                         val idHex = stableIdHex(sha256, line)
                         val color = palette[(line.hashCode() and 0x7FFFFFFF) % palette.size]
                         val qualityHint = when {
-                            line.contains(".m3u8", ignoreCase = true) -> "HLS"
-                            line.contains(".mpd", ignoreCase = true) -> "DASH"
+                            line.contains(".m3u8", ignoreCase = true) ||
+                                line.contains("output=m3u8", ignoreCase = true) ||
+                                line.contains("type=m3u8", ignoreCase = true) -> "HLS"
+                            line.contains(".mpd", ignoreCase = true) ||
+                                line.contains("output=mpd", ignoreCase = true) -> "DASH"
+                            line.contains(".ts", ignoreCase = true) ||
+                                line.contains("output=ts", ignoreCase = true) ||
+                                xtreamNumericUrlRegex.matches(line) -> "TS"
                             else -> "بث"
                         }
                         result.add(
@@ -195,6 +204,23 @@ object M3uParser {
     private fun extractCountryCode(tvgId: String): String {
         if (tvgId.isEmpty()) return ""
         return countryFromIdRegex.find(tvgId)?.groupValues?.getOrNull(1)?.uppercase(Locale.ROOT).orEmpty()
+    }
+
+    private fun inferCountryFromMetadata(rawGroup: String, name: String): String {
+        val g = rawGroup.lowercase(Locale.ROOT)
+        val n = name.lowercase(Locale.ROOT)
+        return when {
+            g.contains("alger") || g.contains("الجزائر") || n.startsWith("alg:") || n.startsWith("dz:") -> "DZ"
+            g.contains("morocc") || g.contains("maroc") || g.contains("المغرب") || n.startsWith("ma:") -> "MA"
+            g.contains("tunis") || g.contains("تونس") || n.startsWith("tn:") -> "TN"
+            g.contains("egypt") || g.contains("مصر") || n.startsWith("eg:") -> "EG"
+            g.contains("saudi") || g.contains("السعودية") || n.startsWith("sa:") || n.startsWith("ksa:") -> "SA"
+            g.contains("libya") || g.contains("ليبيا") || n.startsWith("ly:") -> "LY"
+            g.contains("qatar") || g.contains("قطر") || n.startsWith("qa:") -> "QA"
+            g.contains("uae") || g.contains("emirat") || g.contains("الإمارات") || n.startsWith("ae:") -> "AE"
+            g.contains("france") || g.contains("فرنسا") || n.startsWith("fr:") -> "FR"
+            else -> ""
+        }
     }
 
     private fun mapCategory(rawGroup: String, countryCode: String, fallback: String): String {

@@ -8,6 +8,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -15,16 +16,21 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.TsExtractor
 import com.bathlite.tv.model.Channel
 
 @OptIn(UnstableApi::class)
@@ -52,12 +58,18 @@ class PlayerManager(
     private var currentBufferProfile: BufferProfile = BufferProfile.STABLE
     private var isMuted: Boolean = false
 
+    private var triedHlsFallback = false
+    private var triedAltUserAgent = false
+    private var activeStreamKind: StreamKind = StreamKind.AUTO
+
     private val handler = Handler(Looper.getMainLooper())
     private var retryAttempt = 0
     private val maxRetryAttempts = 5
     private val retryDelaysMs = longArrayOf(1_500L, 3_000L, 5_000L, 8_000L, 12_000L)
 
     private var retryRunnable: Runnable? = null
+
+    private enum class StreamKind { AUTO, HLS, DASH, TS }
 
     private val telemetryRunnable = object : Runnable {
         override fun run() {
@@ -121,24 +133,78 @@ class PlayerManager(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (currentChannel == null) return
+            val ch = currentChannel ?: return
+
+            // 1. If an extensionless IPTV/Xtream URL actually serves HLS (directly or after redirect),
+            //    retry once immediately as HlsMediaSource without wasting a separate probe connection.
+            val isParseError = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ||
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+            if (isParseError && !triedHlsFallback && activeStreamKind != StreamKind.HLS) {
+                triedHlsFallback = true
+                playChannelInternal(ch, StreamKind.HLS, useAltUserAgent = triedAltUserAgent)
+                return
+            }
+
+            // 2. Inspect HTTP status code when available
+            val httpCode = findHttpStatusCode(error)
+
+            // If server rejected the default User-Agent with 403/406, retry once with fallback UA
+            if ((httpCode == 403 || httpCode == 406) &&
+                ch.httpUserAgent.isNullOrBlank() &&
+                !triedAltUserAgent
+            ) {
+                triedAltUserAgent = true
+                playChannelInternal(ch, activeStreamKind, useAltUserAgent = true)
+                return
+            }
+
+            // Fail fast on permanent HTTP auth/account/missing errors instead of waiting 30s+
+            if (httpCode != null && httpCode in PERMANENT_HTTP_ERRORS) {
+                cancelRetry()
+                listener.onPlaybackError(formatHttpError(httpCode))
+                return
+            }
+
             if (retryAttempt < maxRetryAttempts) {
                 scheduleReconnect()
             } else {
-                val friendly = when (error.errorCode) {
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                val friendly = when {
+                    httpCode != null -> formatHttpError(httpCode)
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
                         "انقطع الاتصال بالشبكة أو البث بطيء جداً"
-                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
                         "البث غير متاح حالياً من المصدر"
-                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
-                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
+                    isParseError ->
                         "صيغة هذا الرابط غير مدعومة"
                     else -> "تعذّر تشغيل هذه القناة حالياً"
                 }
                 listener.onPlaybackError(friendly)
             }
         }
+    }
+
+    private fun findHttpStatusCode(error: Throwable?): Int? {
+        var cur: Throwable? = error
+        var depth = 0
+        while (cur != null && depth < 8) {
+            if (cur is HttpDataSource.InvalidResponseCodeException) {
+                return cur.responseCode
+            }
+            cur = cur.cause
+            depth++
+        }
+        return null
+    }
+
+    private fun formatHttpError(code: Int): String = when (code) {
+        401, 403 -> "المصدر رفض الوصول (HTTP $code) — قد يكون الاشتراك منتهياً أو مقيداً"
+        404, 410 -> "رابط القناة غير موجود (HTTP $code)"
+        429 -> "تم تجاوز حد الاتصالات المسموح به (HTTP 429)"
+        512 -> "رفض المصدر التشغيل (HTTP 512) — قد يكون الحساب منتهياً أو محظوراً من هذا الاتصال"
+        else -> "البث غير متاح حالياً من المصدر (HTTP $code)"
     }
 
     fun buildPlayer(mode: StreamMode, bufferProfile: BufferProfile) {
@@ -173,7 +239,7 @@ class PlayerManager(
             .build()
 
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("BathLite/1.0 (Android; LowBandwidthTV)")
+            .setUserAgent(DEFAULT_USER_AGENT)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
@@ -193,7 +259,7 @@ class PlayerManager(
             .setLoadControl(loadControl)
             .setBandwidthMeter(bwMeter)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(dataSourceFactory)
+                DefaultMediaSourceFactory(dataSourceFactory, createLiveExtractorsFactory())
                     .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
             )
             .setAudioAttributes(audioAttrs, true)
@@ -212,12 +278,49 @@ class PlayerManager(
         currentChannel?.let { playChannel(it, resetRetries = false) }
     }
 
+    private fun createLiveExtractorsFactory(): DefaultExtractorsFactory {
+        return DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(false)
+            .setTsExtractorFlags(
+                DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            )
+            .setTsExtractorMode(TsExtractor.MODE_SINGLE_PMT)
+    }
+
+    private fun detectStreamKind(url: String): StreamKind {
+        val lower = url.lowercase(java.util.Locale.ROOT)
+        return when {
+            lower.contains(".m3u8") ||
+                lower.contains("output=m3u8") ||
+                lower.contains("type=m3u8") ||
+                lower.contains("output=hls") -> StreamKind.HLS
+            lower.contains(".mpd") ||
+                lower.contains("output=mpd") -> StreamKind.DASH
+            lower.contains(".ts") ||
+                lower.contains("output=ts") -> StreamKind.TS
+            else -> StreamKind.AUTO
+        }
+    }
+
     fun playChannel(channel: Channel, resetRetries: Boolean = true) {
         currentChannel = channel
         if (resetRetries) {
             retryAttempt = 0
+            triedHlsFallback = false
+            triedAltUserAgent = false
             cancelRetry()
         }
+        val kind = if (triedHlsFallback) StreamKind.HLS else detectStreamKind(channel.url)
+        playChannelInternal(channel, kind, useAltUserAgent = triedAltUserAgent)
+    }
+
+    private fun playChannelInternal(
+        channel: Channel,
+        kind: StreamKind,
+        useAltUserAgent: Boolean
+    ) {
+        activeStreamKind = kind
 
         val p = player ?: run {
             buildPlayer(currentMode, currentBufferProfile)
@@ -225,34 +328,58 @@ class PlayerManager(
         }
 
         val userAgent = channel.httpUserAgent?.takeIf { it.isNotBlank() }
-            ?: "BathLite/1.1 (Android; LowBandwidthTV)"
+            ?: if (useAltUserAgent) FALLBACK_USER_AGENT else DEFAULT_USER_AGENT
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
 
+        val headers = mutableMapOf("Accept" to "*/*")
         channel.httpReferrer?.takeIf { it.isNotBlank() }?.let { ref ->
-            httpFactory.setDefaultRequestProperties(mapOf("Referer" to ref))
+            headers["Referer"] = ref
         }
+        httpFactory.setDefaultRequestProperties(headers)
 
         val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
         val uri = Uri.parse(channel.url)
-        val mediaItem = MediaItem.fromUri(uri)
+        val errorPolicy = DefaultLoadErrorHandlingPolicy(6)
 
-        val isHls = channel.url.contains(".m3u8", ignoreCase = true)
-        val isDash = channel.url.contains(".mpd", ignoreCase = true)
-        val mediaSource = when {
-            isHls -> HlsMediaSource.Factory(dataSourceFactory)
-                .setAllowChunklessPreparation(true)
-                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
-                .createMediaSource(mediaItem)
-            isDash -> DashMediaSource.Factory(dataSourceFactory)
-                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
-                .createMediaSource(mediaItem)
-            else -> DefaultMediaSourceFactory(dataSourceFactory)
-                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
-                .createMediaSource(mediaItem)
+        val mediaSource = when (kind) {
+            StreamKind.HLS -> {
+                val item = MediaItem.Builder()
+                    .setUri(uri)
+                    .setMimeType(MimeTypes.APPLICATION_M3U8)
+                    .build()
+                HlsMediaSource.Factory(dataSourceFactory)
+                    .setAllowChunklessPreparation(true)
+                    .setLoadErrorHandlingPolicy(errorPolicy)
+                    .createMediaSource(item)
+            }
+            StreamKind.DASH -> {
+                val item = MediaItem.Builder()
+                    .setUri(uri)
+                    .setMimeType(MimeTypes.APPLICATION_MPD)
+                    .build()
+                DashMediaSource.Factory(dataSourceFactory)
+                    .setLoadErrorHandlingPolicy(errorPolicy)
+                    .createMediaSource(item)
+            }
+            StreamKind.TS -> {
+                val item = MediaItem.Builder()
+                    .setUri(uri)
+                    .setMimeType(MimeTypes.VIDEO_MP2T)
+                    .build()
+                ProgressiveMediaSource.Factory(dataSourceFactory, createLiveExtractorsFactory())
+                    .setLoadErrorHandlingPolicy(errorPolicy)
+                    .createMediaSource(item)
+            }
+            StreamKind.AUTO -> {
+                val item = MediaItem.fromUri(uri)
+                DefaultMediaSourceFactory(dataSourceFactory, createLiveExtractorsFactory())
+                    .setLoadErrorHandlingPolicy(errorPolicy)
+                    .createMediaSource(item)
+            }
         }
 
         // Clear any manual per-channel override when switching channels
@@ -272,6 +399,9 @@ class PlayerManager(
         val selector = trackSelector ?: return
         val builder = selector.buildUponParameters()
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            // Keep single-bitrate HD/FHD live streams playing even in data-saver mode
+            .setExceedVideoConstraintsIfNecessary(true)
+            .setExceedRendererCapabilitiesIfNecessary(true)
 
         if (mode.audioOnly) {
             builder.setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
@@ -433,5 +563,11 @@ class PlayerManager(
         } else {
             "${bps / 1000}k"
         }
+    }
+
+    companion object {
+        private const val DEFAULT_USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
+        private const val FALLBACK_USER_AGENT = "Lavf/60.16.100"
+        private val PERMANENT_HTTP_ERRORS = setOf(401, 403, 404, 410, 512)
     }
 }
