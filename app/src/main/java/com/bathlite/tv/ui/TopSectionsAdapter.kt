@@ -59,9 +59,29 @@ class TopSectionsAdapter(
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val sharedPool = RecyclerView.RecycledViewPool()
+    private var attachedRecyclerView: RecyclerView? = null
     private var items: List<TopSectionItem> = emptyList()
     private var activeChannelId: String? = null
     private var favoriteIds: Set<String> = emptySet()
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        attachedRecyclerView = null
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    private fun safeNotifyDataSetChanged() {
+        val rv = attachedRecyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post { notifyDataSetChanged() }
+        } else {
+            notifyDataSetChanged()
+        }
+    }
 
     fun submitData(
         newItems: List<TopSectionItem>,
@@ -71,7 +91,7 @@ class TopSectionsAdapter(
         items = newItems
         activeChannelId = activeId
         favoriteIds = favorites
-        notifyDataSetChanged()
+        safeNotifyDataSetChanged()
     }
 
     fun updateSelectionState(
@@ -80,7 +100,7 @@ class TopSectionsAdapter(
     ) {
         activeChannelId = activeId
         favoriteIds = favorites
-        notifyDataSetChanged()
+        safeNotifyDataSetChanged()
     }
 
     override fun getItemViewType(position: Int): Int = when (items[position]) {
@@ -259,8 +279,7 @@ class TopSectionsAdapter(
             binding.btnSectionSeeAll.visibility = if (section.totalCount > 0) View.VISIBLE else View.GONE
             binding.btnSectionSeeAll.setOnClickListener { onSeeAllClick(section) }
 
-            cardAdapter.updateState(activeChannelId, favoriteIds)
-            cardAdapter.submitList(section.channels)
+            cardAdapter.submitData(section.channels, activeChannelId, favoriteIds)
         }
     }
 

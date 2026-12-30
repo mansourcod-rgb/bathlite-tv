@@ -15,22 +15,31 @@ import com.bathlite.tv.data.RankedChannel
 import com.bathlite.tv.databinding.ItemTopChannelCardBinding
 import com.bathlite.tv.model.Channel
 
+data class TopCardItem(
+    val ranked: RankedChannel,
+    val isActive: Boolean,
+    val isFavorite: Boolean
+)
+
 class TopChannelCardAdapter(
     private val onChannelClick: (Channel) -> Unit,
     private val onFavoriteClick: (Channel) -> Unit,
     private val onCustomLongClick: (Channel) -> Unit
-) : ListAdapter<RankedChannel, TopChannelCardAdapter.CardViewHolder>(DiffCallback) {
+) : ListAdapter<TopCardItem, TopChannelCardAdapter.CardViewHolder>(DiffCallback) {
 
-    var activeChannelId: String? = null
-    var favoriteIds: Set<String> = emptySet()
-
-    fun updateState(
+    fun submitData(
+        channels: List<RankedChannel>,
         activeId: String?,
         favorites: Set<String>
     ) {
-        activeChannelId = activeId
-        favoriteIds = favorites
-        notifyDataSetChanged()
+        val uiItems = channels.map { ranked ->
+            TopCardItem(
+                ranked = ranked,
+                isActive = ranked.channel.id == activeId,
+                isFavorite = favorites.contains(ranked.channel.id)
+            )
+        }
+        submitList(uiItems)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CardViewHolder {
@@ -65,12 +74,13 @@ class TopChannelCardAdapter(
             binding.txtRankBadge.background = rankBg
         }
 
-        fun bind(ranked: RankedChannel) {
+        fun bind(item: TopCardItem) {
             val ctx = binding.root.context
+            val ranked = item.ranked
             val channel = ranked.channel
             val rank = ranked.globalRank
-            val isActive = channel.id == activeChannelId
-            val isFav = favoriteIds.contains(channel.id)
+            val isActive = item.isActive
+            val isFav = item.isFavorite
 
             binding.txtRankBadge.text = "#$rank"
             val rankColor = ContextCompat.getColor(
@@ -151,11 +161,11 @@ class TopChannelCardAdapter(
         }
     }
 
-    private object DiffCallback : DiffUtil.ItemCallback<RankedChannel>() {
-        override fun areItemsTheSame(oldItem: RankedChannel, newItem: RankedChannel): Boolean =
-            oldItem.channel.id == newItem.channel.id
+    private object DiffCallback : DiffUtil.ItemCallback<TopCardItem>() {
+        override fun areItemsTheSame(oldItem: TopCardItem, newItem: TopCardItem): Boolean =
+            oldItem.ranked.channel.id == newItem.ranked.channel.id
 
-        override fun areContentsTheSame(oldItem: RankedChannel, newItem: RankedChannel): Boolean =
+        override fun areContentsTheSame(oldItem: TopCardItem, newItem: TopCardItem): Boolean =
             oldItem == newItem
     }
 }

@@ -37,7 +37,7 @@ class ChannelAdapter(
         set(value) {
             if (field != value) {
                 field = value
-                notifyDataSetChanged()
+                safeNotifyDataSetChanged()
             }
         }
 
@@ -46,17 +46,38 @@ class ChannelAdapter(
     private var globalScores: Map<String, Int> = emptyMap()
     private var originMap: Map<String, Boolean> = emptyMap()
 
+    private var attachedRecyclerView: RecyclerView? = null
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        attachedRecyclerView = null
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    private fun safeNotifyDataSetChanged() {
+        val rv = attachedRecyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post { notifyDataSetChanged() }
+        } else {
+            notifyDataSetChanged()
+        }
+    }
+
     fun setFavorites(newFavorites: Set<String>) {
         if (favoriteIds != newFavorites) {
             favoriteIds = newFavorites
-            notifyDataSetChanged()
+            safeNotifyDataSetChanged()
         }
     }
 
     fun setStats(newStats: Map<String, ChannelStats>) {
         statsMap = newStats
         if (sortMode == SortMode.PERSONAL_HISTORY) {
-            notifyDataSetChanged()
+            safeNotifyDataSetChanged()
         }
     }
 
@@ -83,7 +104,17 @@ class ChannelAdapter(
     private fun notifyById(id: String?) {
         if (id == null) return
         val idx = currentList.indexOfFirst { it.id == id }
-        if (idx >= 0) notifyItemChanged(idx)
+        if (idx >= 0) {
+            val rv = attachedRecyclerView
+            if (rv != null && rv.isComputingLayout) {
+                rv.post {
+                    val currentIdx = currentList.indexOfFirst { it.id == id }
+                    if (currentIdx >= 0) notifyItemChanged(currentIdx)
+                }
+            } else {
+                notifyItemChanged(idx)
+            }
+        }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChannelViewHolder {
