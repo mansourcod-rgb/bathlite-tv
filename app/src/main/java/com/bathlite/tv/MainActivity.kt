@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     private var resizeModeIndex: Int = 0
     private var isFullscreen: Boolean = false
     private var controlsVisible: Boolean = true
+    private var lastBackPressMs: Long = 0L
     private lateinit var nowPlayingAvatarBg: GradientDrawable
 
     // Cached global metadata computed off the UI thread when channel list reloads
@@ -682,11 +683,26 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (isFullscreen) {
-                    toggleFullscreen()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                val now = SystemClock.elapsedRealtime()
+                when {
+                    isFullscreen -> toggleFullscreen()
+                    activeTab == MainTab.ALL_CHANNELS && searchQuery.isNotEmpty() ->
+                        binding.edtSearch.setText("")
+                    activeTab != MainTab.TOP_GLOBAL -> setActiveTab(MainTab.TOP_GLOBAL)
+                    now - lastBackPressMs > EXIT_CONFIRM_WINDOW_MS -> {
+                        // Edge swipes while browsing carousels must not close the app
+                        lastBackPressMs = now
+                        Toast.makeText(
+                            this@MainActivity,
+                            "اضغط رجوع مرة أخرى للخروج",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
                 }
             }
         })
@@ -1886,6 +1902,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         private const val CATEGORY_CUSTOM = "CUSTOM"
         private const val COUNTRY_ALL = "ALL"
         private const val MAX_TOP_CAROUSEL_ITEMS = 15
+        private const val EXIT_CONFIRM_WINDOW_MS = 2_000L
 
         private val CATEGORY_ACCENT_COLORS = intArrayOf(
             R.color.accent_teal,

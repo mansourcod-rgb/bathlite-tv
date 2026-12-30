@@ -345,7 +345,9 @@ class PlayerManager(
         val uri = Uri.parse(channel.url)
         val errorPolicy = DefaultLoadErrorHandlingPolicy(6)
 
-        val mediaSource = when (kind) {
+        // Some imported links need a format module that isn't bundled (e.g. SmoothStreaming);
+        // creating their source throws, which would otherwise close the app.
+        val mediaSource = runCatching { when (kind) {
             StreamKind.HLS -> {
                 val item = MediaItem.Builder()
                     .setUri(uri)
@@ -380,6 +382,13 @@ class PlayerManager(
                     .setLoadErrorHandlingPolicy(errorPolicy)
                     .createMediaSource(item)
             }
+        } }.getOrElse {
+            cancelRetry()
+            p.stop()
+            p.clearMediaItems()
+            // Posted so it lands after the caller shows its "connecting" status
+            handler.post { listener.onPlaybackError("صيغة هذا الرابط غير مدعومة") }
+            return
         }
 
         // Clear any manual per-channel override when switching channels
