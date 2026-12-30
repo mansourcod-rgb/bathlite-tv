@@ -22,10 +22,30 @@ class CategoryGridAdapter(
 ) : RecyclerView.Adapter<CategoryGridAdapter.CategoryViewHolder>() {
 
     private var items: List<CategorySummary> = emptyList()
+    private var attachedRecyclerView: RecyclerView? = null
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        attachedRecyclerView = null
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    private fun safeNotifyDataSetChanged() {
+        val rv = attachedRecyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post { notifyDataSetChanged() }
+        } else {
+            notifyDataSetChanged()
+        }
+    }
 
     fun submitList(newItems: List<CategorySummary>) {
         items = newItems
-        notifyDataSetChanged()
+        safeNotifyDataSetChanged()
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CategoryViewHolder {
