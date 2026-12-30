@@ -11,8 +11,8 @@ android {
         applicationId = "com.bathlite.tv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.5.2"
+        versionCode = 10
+        versionName = "1.5.3"
 
         resourceConfigurations += listOf("ar", "en")
     }
