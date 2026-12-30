@@ -3,14 +3,22 @@
     <string name="app_name">بث لايت</string>
     <string name="app_subtitle">تلفاز مباشر للإنترنت الضعيف</string>
 
-    <string name="search_hint">ابحث عن قناة…</string>
+    <string name="search_hint">ابحث عن قناة أو دولة أو تصنيف…</string>
     <string name="cat_all">الكل</string>
     <string name="cat_favorites">المفضلة</string>
     <string name="cat_algeria">الجزائر</string>
     <string name="cat_news">أخبار</string>
+    <string name="cat_sports">رياضة</string>
+    <string name="cat_movies">أفلام</string>
+    <string name="cat_kids">أطفال</string>
     <string name="cat_religion">دينية</string>
+    <string name="cat_docs">وثائقيات</string>
+    <string name="cat_music">موسيقى</string>
     <string name="cat_culture">منوعات</string>
     <string name="cat_custom">مخصصة</string>
+    <string name="country_filter_all">الدول</string>
+    <string name="country_dialog_title">تصفية حسب الدولة</string>
+    <string name="country_search_hint">ابحث باسم الدولة أو الرمز (DZ, MA, EG)…</string>
 
     <string name="mode_auto">تلقائي</string>
     <string name="mode_ultra_low">توفير قوي</string>
@@ -43,6 +51,8 @@
 
     <string name="import_m3u_title">استيراد قائمة قنوات M3U</string>
     <string name="import_m3u_hint">ألصق رابط ملف M3U أو M3U8</string>
+    <string name="import_preset_world">كل قنوات العالم (iptv-org) — +11,000 قناة</string>
+    <string name="import_world_note">يتم تحميل القائمة (~2.5 MB) وحفظها محلياً في قاعدة بيانات سريعة مع تصفية حسب الدولة والتصنيف والبحث.</string>
     <string name="import_preset_dz">قائمة قنوات الجزائر (iptv-org)</string>
     <string name="import_preset_ar">قائمة القنوات العربية (iptv-org)</string>
     <string name="import_preset_news">قائمة الأخبار العربية (Free-TV)</string>

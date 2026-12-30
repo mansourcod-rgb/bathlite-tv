@@ -18,6 +18,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
@@ -223,24 +224,33 @@ class PlayerManager(
             return
         }
 
+        val userAgent = channel.httpUserAgent?.takeIf { it.isNotBlank() }
+            ?: "BathLite/1.1 (Android; LowBandwidthTV)"
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("BathLite/1.0 (Android; LowBandwidthTV)")
+            .setUserAgent(userAgent)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
+
+        channel.httpReferrer?.takeIf { it.isNotBlank() }?.let { ref ->
+            httpFactory.setDefaultRequestProperties(mapOf("Referer" to ref))
+        }
 
         val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
         val uri = Uri.parse(channel.url)
         val mediaItem = MediaItem.fromUri(uri)
 
         val isHls = channel.url.contains(".m3u8", ignoreCase = true)
-        val mediaSource = if (isHls) {
-            HlsMediaSource.Factory(dataSourceFactory)
+        val isDash = channel.url.contains(".mpd", ignoreCase = true)
+        val mediaSource = when {
+            isHls -> HlsMediaSource.Factory(dataSourceFactory)
                 .setAllowChunklessPreparation(true)
                 .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
                 .createMediaSource(mediaItem)
-        } else {
-            DefaultMediaSourceFactory(dataSourceFactory)
+            isDash -> DashMediaSource.Factory(dataSourceFactory)
+                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
+                .createMediaSource(mediaItem)
+            else -> DefaultMediaSourceFactory(dataSourceFactory)
                 .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
                 .createMediaSource(mediaItem)
         }

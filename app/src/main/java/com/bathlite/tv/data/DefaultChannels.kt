@@ -8,6 +8,7 @@ import com.bathlite.tv.model.Channel
  */
 object DefaultChannels {
 
+    const val PRESET_WORLD_URL = "https://iptv-org.github.io/iptv/index.m3u"
     const val PRESET_DZ_URL = "https://iptv-org.github.io/iptv/countries/dz.m3u"
     const val PRESET_AR_URL = "https://iptv-org.github.io/iptv/languages/ara.m3u"
     const val PRESET_NEWS_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_news_ar.m3u8"

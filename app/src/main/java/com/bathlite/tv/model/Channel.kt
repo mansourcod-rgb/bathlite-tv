@@ -8,5 +8,10 @@ data class Channel(
     val shortCode: String,
     val badgeColorHex: String,
     val qualityHint: String = "HLS",
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val countryCode: String = "",
+    val rawGroup: String = "",
+    val httpReferrer: String? = null,
+    val httpUserAgent: String? = null,
+    val sourceUrl: String = ""
 )

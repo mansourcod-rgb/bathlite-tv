@@ -11,9 +11,11 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -22,11 +24,15 @@ import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bathlite.tv.data.ChannelRepository
+import com.bathlite.tv.data.CountryNames
 import com.bathlite.tv.data.DefaultChannels
 import com.bathlite.tv.data.M3uParser
+import com.bathlite.tv.data.PlaylistSource
 import com.bathlite.tv.databinding.ActivityMainBinding
 import com.bathlite.tv.databinding.DialogAddChannelBinding
+import com.bathlite.tv.databinding.DialogCountryFilterBinding
 import com.bathlite.tv.databinding.DialogImportM3uBinding
+import com.bathlite.tv.databinding.DialogImportProgressBinding
 import com.bathlite.tv.model.Channel
 import com.bathlite.tv.player.BufferProfile
 import com.bathlite.tv.player.PlayerManager
@@ -34,10 +40,18 @@ import com.bathlite.tv.player.StreamMode
 import com.bathlite.tv.ui.ChannelAdapter
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 class MainActivity : AppCompatActivity(), PlayerManager.Listener {
 
@@ -46,15 +60,20 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     private lateinit var playerManager: PlayerManager
     private lateinit var channelAdapter: ChannelAdapter
 
-    private var allChannels: List<Channel> = emptyList()
-    private var filteredChannels: List<Channel> = emptyList()
+    private var allChannels: List<Channel> = DefaultChannels.list
+    private var filteredChannels: List<Channel> = DefaultChannels.list
     private var currentChannel: Channel? = null
     private var selectedCategory: String = CATEGORY_ALL
+    private var selectedCountry: String = COUNTRY_ALL
     private var searchQuery: String = ""
     private var currentMode: StreamMode = StreamMode.ULTRA_LOW
     private var currentBufferProfile: BufferProfile = BufferProfile.STABLE
     private var isFullscreen: Boolean = false
     private var controlsVisible: Boolean = true
+
+    private var filterJob: Job? = null
+    private var searchJob: Job? = null
+    private var importJob: Job? = null
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val hideControlsRunnable = Runnable { setControlsVisible(false) }
@@ -94,15 +113,20 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         setupBackNavigation()
         registerNetworkMonitor()
 
-        reloadChannelData()
+        // Show defaults immediately so startup is instant, then load saved SQLite channels asynchronously
+        channelAdapter.setFavorites(repository.getFavorites())
+        applyFilters(immediate = true)
 
-        // Initialize player with weak-internet defaults
         playerManager.buildPlayer(currentMode, currentBufferProfile)
         binding.playerView.player = playerManager.player
 
         val lastId = repository.getLastChannelId()
-        val initialChannel = allChannels.firstOrNull { it.id == lastId } ?: allChannels.firstOrNull()
-        initialChannel?.let { selectChannel(it) }
+        reloadChannelData { loaded ->
+            if (currentChannel == null) {
+                val initialChannel = loaded.firstOrNull { it.id == lastId } ?: loaded.firstOrNull()
+                initialChannel?.let { selectChannel(it) }
+            }
+        }
     }
 
     private fun setupRecyclerView() {
@@ -110,8 +134,8 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             onChannelClick = { selectChannel(it) },
             onFavoriteClick = { channel ->
                 val added = repository.toggleFavorite(channel.id)
-                channelAdapter.favoriteIds = repository.getFavorites()
-                if (selectedCategory == CATEGORY_FAV) applyFilters()
+                channelAdapter.updateFavorite(channel.id, repository.getFavorites())
+                if (selectedCategory == CATEGORY_FAV) applyFilters(immediate = true)
                 val msg = if (added) "أُضيفت إلى المفضلة" else "أُزيلت من المفضلة"
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             },
@@ -123,6 +147,7 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = channelAdapter
             setHasFixedSize(false)
+            itemAnimator = null
         }
     }
 
@@ -194,8 +219,24 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
 
     private fun setupCategoryChipsAndSearch() {
         binding.edtSearch.addTextChangedListener { editable ->
-            searchQuery = editable?.toString()?.trim().orEmpty()
-            applyFilters()
+            val newQuery = editable?.toString()?.trim().orEmpty()
+            binding.btnClearSearch.visibility = if (newQuery.isNotEmpty()) View.VISIBLE else View.GONE
+            if (newQuery != searchQuery) {
+                searchQuery = newQuery
+                searchJob?.cancel()
+                searchJob = lifecycleScope.launch {
+                    delay(180L)
+                    applyFilters(immediate = true)
+                }
+            }
+        }
+
+        binding.btnClearSearch.setOnClickListener {
+            binding.edtSearch.setText("")
+        }
+
+        binding.btnCountryFilter.setOnClickListener {
+            showCountryFilterDialog()
         }
 
         binding.chipGroupCategories.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -203,12 +244,17 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                 R.id.chipCatFav -> CATEGORY_FAV
                 R.id.chipCatAlgeria -> "الجزائر"
                 R.id.chipCatNews -> "أخبار"
+                R.id.chipCatSports -> "رياضة"
+                R.id.chipCatMovies -> "أفلام ومسلسلات"
+                R.id.chipCatKids -> "أطفال"
                 R.id.chipCatReligion -> "دينية"
+                R.id.chipCatDocs -> "وثائقيات"
+                R.id.chipCatMusic -> "موسيقى"
                 R.id.chipCatCulture -> "منوعات"
                 R.id.chipCatCustom -> CATEGORY_CUSTOM
                 else -> CATEGORY_ALL
             }
-            applyFilters()
+            applyFilters(immediate = true)
         }
     }
 
@@ -234,30 +280,149 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         runCatching { cm.registerNetworkCallback(request, networkCallback) }
     }
 
-    private fun reloadChannelData() {
-        allChannels = repository.loadAllChannels()
-        channelAdapter.favoriteIds = repository.getFavorites()
-        applyFilters()
+    private fun reloadChannelData(onLoaded: ((List<Channel>) -> Unit)? = null) {
+        lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                repository.loadAllChannels()
+            }
+            allChannels = loaded
+            channelAdapter.setFavorites(repository.getFavorites())
+            updateCountryButtonText()
+            applyFilters(immediate = true)
+            onLoaded?.invoke(loaded)
+        }
     }
 
-    private fun applyFilters() {
+    private fun applyFilters(immediate: Boolean = false) {
+        val snapshot = allChannels
         val favs = repository.getFavorites()
-        filteredChannels = allChannels.filter { ch ->
-            val catMatch = when (selectedCategory) {
-                CATEGORY_ALL -> true
-                CATEGORY_FAV -> favs.contains(ch.id)
-                CATEGORY_CUSTOM -> ch.isCustom
-                else -> ch.category == selectedCategory
+        val cat = selectedCategory
+        val country = selectedCountry
+        val query = searchQuery.lowercase(Locale.ROOT)
+
+        filterJob?.cancel()
+        filterJob = lifecycleScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                snapshot.filter { ch ->
+                    val catMatch = when (cat) {
+                        CATEGORY_ALL -> true
+                        CATEGORY_FAV -> favs.contains(ch.id)
+                        CATEGORY_CUSTOM -> ch.isCustom
+                        "الجزائر" -> ch.category == "الجزائر" || ch.countryCode.equals("DZ", ignoreCase = true)
+                        else -> ch.category == cat
+                    }
+                    if (!catMatch) return@filter false
+
+                    val countryMatch = country == COUNTRY_ALL ||
+                        ch.countryCode.equals(country, ignoreCase = true)
+                    if (!countryMatch) return@filter false
+
+                    if (query.isEmpty()) return@filter true
+
+                    ch.name.lowercase(Locale.ROOT).contains(query) ||
+                        ch.category.lowercase(Locale.ROOT).contains(query) ||
+                        ch.rawGroup.lowercase(Locale.ROOT).contains(query) ||
+                        ch.shortCode.lowercase(Locale.ROOT).contains(query) ||
+                        ch.countryCode.lowercase(Locale.ROOT) == query ||
+                        (ch.countryCode.isNotEmpty() && CountryNames.displayName(ch.countryCode).contains(query))
+                }
             }
-            val searchMatch = searchQuery.isEmpty() ||
-                ch.name.contains(searchQuery, ignoreCase = true) ||
-                ch.category.contains(searchQuery, ignoreCase = true) ||
-                ch.shortCode.contains(searchQuery, ignoreCase = true)
-            catMatch && searchMatch
+            filteredChannels = result
+            channelAdapter.submitList(result) {
+                if (immediate && query.isEmpty()) {
+                    binding.rvChannels.scrollToPosition(0)
+                }
+            }
+            binding.txtChannelsCount.text = getString(R.string.channels_count, result.size)
+            binding.txtEmptyState.visibility = if (result.isEmpty()) View.VISIBLE else View.GONE
         }
-        channelAdapter.submitList(filteredChannels)
-        binding.txtChannelsCount.text = getString(R.string.channels_count, filteredChannels.size)
-        binding.txtEmptyState.visibility = if (filteredChannels.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun updateCountryButtonText() {
+        binding.btnCountryFilter.text = if (selectedCountry == COUNTRY_ALL) {
+            getString(R.string.country_filter_all)
+        } else {
+            CountryNames.displayName(selectedCountry)
+        }
+    }
+
+    private fun showCountryFilterDialog() {
+        val counts = HashMap<String, Int>()
+        for (ch in allChannels) {
+            val code = ch.countryCode.uppercase(Locale.ROOT)
+            if (code.isNotEmpty()) {
+                counts[code] = (counts[code] ?: 0) + 1
+            }
+        }
+        if (counts.isEmpty()) {
+            Toast.makeText(this, "استورد قائمة قنوات العالم لتصفية الدول", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val sortedCodes = counts.keys.sortedWith { a, b ->
+            val ia = CountryNames.priorityOrder.indexOf(a)
+            val ib = CountryNames.priorityOrder.indexOf(b)
+            when {
+                ia >= 0 && ib >= 0 -> ia.compareTo(ib)
+                ia >= 0 -> -1
+                ib >= 0 -> 1
+                else -> (counts[b] ?: 0).compareTo(counts[a] ?: 0)
+            }
+        }
+
+        data class CountryItem(val code: String, val label: String, val searchKey: String)
+
+        val allItems = buildList {
+            add(CountryItem(COUNTRY_ALL, "🌍 كل الدول (${allChannels.size})", "all كل"))
+            for (code in sortedCodes) {
+                val name = CountryNames.displayName(code)
+                val cnt = counts[code] ?: 0
+                add(
+                    CountryItem(
+                        code = code,
+                        label = "$name ($code) — $cnt قناة",
+                        searchKey = "${name.lowercase(Locale.ROOT)} ${code.lowercase(Locale.ROOT)}"
+                    )
+                )
+            }
+        }
+
+        val dialogBinding = DialogCountryFilterBinding.inflate(LayoutInflater.from(this))
+        var displayed = allItems
+        val listAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_list_item_1,
+            displayed.map { it.label }.toMutableList()
+        )
+        dialogBinding.lvCountries.adapter = listAdapter
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.country_dialog_title)
+            .setView(dialogBinding.root)
+            .setNegativeButton(R.string.btn_close, null)
+            .create()
+
+        dialogBinding.edtCountrySearch.addTextChangedListener { editable ->
+            val q = editable?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            displayed = if (q.isEmpty()) {
+                allItems
+            } else {
+                allItems.filter { it.code == COUNTRY_ALL || it.searchKey.contains(q) }
+            }
+            listAdapter.clear()
+            listAdapter.addAll(displayed.map { it.label })
+            listAdapter.notifyDataSetChanged()
+        }
+
+        dialogBinding.lvCountries.setOnItemClickListener { _, _, position, _ ->
+            val chosen = displayed.getOrNull(position) ?: return@setOnItemClickListener
+            selectedCountry = chosen.code
+            updateCountryButtonText()
+            applyFilters(immediate = true)
+            dialog.dismiss()
+        }
+
+        dialog.show()
     }
 
     private fun selectChannel(channel: Channel) {
@@ -359,15 +524,9 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             .setTitle(R.string.quality_dialog_title)
             .setItems(items.toTypedArray()) { _, which ->
                 when (which) {
-                    0 -> {
-                        binding.chipModeAuto.isChecked = true
-                    }
-                    1 -> {
-                        binding.chipModeUltraLow.isChecked = true
-                    }
-                    2 -> {
-                        binding.chipModeAudioOnly.isChecked = true
-                    }
+                    0 -> binding.chipModeAuto.isChecked = true
+                    1 -> binding.chipModeUltraLow.isChecked = true
+                    2 -> binding.chipModeAudioOnly.isChecked = true
                     else -> {
                         val selected = qualities[which - 3]
                         currentMode = StreamMode.AUTO
@@ -408,8 +567,9 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     private fun showManageChannelsMenu() {
         val options = arrayOf(
             "إضافة قناة برابط مباشر (.m3u8)",
-            "استيراد قائمة M3U من رابط إنترنت",
+            "استيراد قائمة M3U من رابط (قنوات العالم)",
             "استيراد ملف M3U من الهاتف",
+            "إدارة القوائم المستوردة (تحديث / حذف)",
             "حذف القنوات المضافة فقط",
             "حول التطبيق"
         )
@@ -421,20 +581,79 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                     0 -> showAddChannelDialog()
                     1 -> showImportM3uDialog()
                     2 -> openM3uFileLauncher.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
-                    3 -> {
-                        repository.clearCustomChannels()
-                        reloadChannelData()
-                        Toast.makeText(this, "تمت استعادة القائمة الافتراضية", Toast.LENGTH_SHORT).show()
-                    }
+                    3 -> showImportedSourcesDialog()
                     4 -> {
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { repository.clearCustomChannels() }
+                            selectedCountry = COUNTRY_ALL
+                            reloadChannelData()
+                            Toast.makeText(this@MainActivity, "تمت استعادة القائمة الافتراضية", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    5 -> {
                         MaterialAlertDialogBuilder(this)
                             .setTitle(R.string.app_name)
-                            .setMessage("${getString(R.string.legal_note)}\n\nمصمم للعمل بأقل استهلاك للبيانات مع التبديل التلقائي للجودة ووضع الصوت فقط وإعادة الاتصال التلقائي.")
+                            .setMessage("${getString(R.string.legal_note)}\n\nيدعم التطبيق القوائم الضخمة مثل iptv-org مع تصفية حسب الدولة والتصنيف ووضع توفير البيانات وإعادة الاتصال التلقائي.")
                             .setPositiveButton(R.string.btn_close, null)
                             .show()
                     }
                 }
             }
+            .show()
+    }
+
+    private fun showImportedSourcesDialog() {
+        lifecycleScope.launch {
+            val sources = withContext(Dispatchers.IO) { repository.getImportedSources() }
+            if (sources.isEmpty()) {
+                Toast.makeText(this@MainActivity, "لا توجد قوائم M3U مستوردة حالياً", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val labels = sources.map { src ->
+                val shortName = when (src.sourceUrl) {
+                    DefaultChannels.PRESET_WORLD_URL -> "كل قنوات العالم (iptv-org)"
+                    DefaultChannels.PRESET_DZ_URL -> "قنوات الجزائر (iptv-org)"
+                    DefaultChannels.PRESET_AR_URL -> "القنوات العربية (iptv-org)"
+                    DefaultChannels.PRESET_NEWS_URL -> "الأخبار العربية (Free-TV)"
+                    else -> src.sourceUrl.removePrefix("https://").removePrefix("http://").take(42)
+                }
+                "$shortName\n${src.count} قناة"
+            }.toTypedArray()
+
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle("القوائم المستوردة")
+                .setItems(labels) { _, which ->
+                    showSourceActionsDialog(sources[which])
+                }
+                .setNegativeButton(R.string.btn_close, null)
+                .show()
+        }
+    }
+
+    private fun showSourceActionsDialog(source: PlaylistSource) {
+        val isHttp = source.sourceUrl.startsWith("http://") || source.sourceUrl.startsWith("https://")
+        val actions = if (isHttp) {
+            arrayOf("تحديث القائمة من الإنترنت", "حذف هذه القائمة فقط")
+        } else {
+            arrayOf("حذف هذه القائمة فقط")
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("إدارة القائمة (${source.count} قناة)")
+            .setItems(actions) { _, which ->
+                if (isHttp && which == 0) {
+                    importM3uFromUrl(source.sourceUrl)
+                } else {
+                    lifecycleScope.launch {
+                        val removed = withContext(Dispatchers.IO) {
+                            repository.removeChannelsBySource(source.sourceUrl)
+                        }
+                        selectedCountry = COUNTRY_ALL
+                        reloadChannelData()
+                        Toast.makeText(this@MainActivity, "تم حذف $removed قناة", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
             .show()
     }
 
@@ -459,12 +678,14 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
                     category = category,
                     shortCode = M3uParser.makeShortCode(finalName),
                     badgeColorHex = "#0D9488",
-                    qualityHint = "مخصصة",
+                    qualityHint = if (url.contains(".mpd", true)) "DASH" else "مخصصة",
                     isCustom = true
                 )
-                repository.addCustomChannels(listOf(channel))
-                reloadChannelData()
-                selectChannel(channel)
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { repository.addCustomChannels(listOf(channel)) }
+                    reloadChannelData()
+                    selectChannel(channel)
+                }
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
@@ -472,6 +693,9 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
 
     private fun showImportM3uDialog() {
         val dialogBinding = DialogImportM3uBinding.inflate(LayoutInflater.from(this))
+        dialogBinding.btnPresetWorld.setOnClickListener {
+            dialogBinding.edtM3uUrl.setText(DefaultChannels.PRESET_WORLD_URL)
+        }
         dialogBinding.btnPresetDz.setOnClickListener {
             dialogBinding.edtM3uUrl.setText(DefaultChannels.PRESET_DZ_URL)
         }
@@ -487,65 +711,169 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             .setView(dialogBinding.root)
             .setPositiveButton(R.string.btn_import) { _, _ ->
                 val url = dialogBinding.edtM3uUrl.text?.toString()?.trim().orEmpty()
-                if (url.startsWith("http://") || url.startsWith("https://")) {
+                if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
                     importM3uFromUrl(url)
                 } else {
-                    Toast.makeText(this, "الرجاء إدخال رابط M3U صحيح", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "الرجاء إدخال رابط M3U صحيح يبدأ بـ http أو https", Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
     }
 
+    private fun createProgressDialog(title: String, onCancel: () -> Unit): Pair<AlertDialog, DialogImportProgressBinding> {
+        val progressBinding = DialogImportProgressBinding.inflate(LayoutInflater.from(this))
+        progressBinding.txtProgressTitle.text = title
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(progressBinding.root)
+            .setCancelable(false)
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> onCancel() }
+            .create()
+        dialog.show()
+        return dialog to progressBinding
+    }
+
+    private fun openConnectionFollowingRedirects(urlString: String): HttpURLConnection {
+        var currentUrl = urlString
+        var redirects = 0
+        while (redirects < 5) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 45_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "BathLite/1.1 (Android)")
+                setRequestProperty("Accept", "*/*")
+            }
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank()) throw IOException("تحويل HTTP بدون وجهة ($code)")
+                currentUrl = URL(URL(currentUrl), location).toString()
+                redirects++
+                continue
+            }
+            if (code !in 200..299) {
+                conn.disconnect()
+                throw IOException("خطأ من الخادم: HTTP $code")
+            }
+            return conn
+        }
+        throw IOException("عدد كبير جداً من التحويلات")
+    }
+
     private fun importM3uFromUrl(urlString: String) {
-        Toast.makeText(this, "جاري تحميل القائمة…", Toast.LENGTH_SHORT).show()
-        lifecycleScope.launch {
-            val contentResult = withContext(Dispatchers.IO) {
+        importJob?.cancel()
+        val (dialog, progressBinding) = createProgressDialog("جاري تحميل قائمة القنوات…") {
+            importJob?.cancel()
+        }
+
+        importJob = lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15_000
-                        readTimeout = 20_000
-                        setRequestProperty("User-Agent", "BathLite/1.0")
-                    }
-                    try {
-                        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val conn = openConnectionFollowingRedirects(urlString)
+                    val parsed = try {
+                        conn.inputStream.use { raw ->
+                            BufferedReader(InputStreamReader(raw, Charsets.UTF_8), 32 * 1024).use { reader ->
+                                M3uParser.parseReader(
+                                    reader = reader,
+                                    fallbackCategory = "مخصصة",
+                                    sourceUrl = urlString
+                                ) { count ->
+                                    ensureActive()
+                                    if (isActive) {
+                                        runOnUiThread {
+                                            progressBinding.txtProgressDetail.text =
+                                                "تم تحليل $count قناة…"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     } finally {
                         conn.disconnect()
                     }
+                    ensureActive()
+                    if (parsed.isEmpty()) return@runCatching 0
+                    runOnUiThread {
+                        progressBinding.txtProgressTitle.text = "جاري حفظ القنوات…"
+                        progressBinding.txtProgressDetail.text = "حفظ ${parsed.size} قناة في قاعدة البيانات المحلية…"
+                    }
+                    repository.replaceChannelsForSource(urlString, parsed)
                 }
             }
-            contentResult.onSuccess { text ->
-                val parsed = M3uParser.parse(text).take(150) // Keep memory light for low-end devices
-                if (parsed.isEmpty()) {
-                    Toast.makeText(this@MainActivity, "لم يتم العثور على روابط بث صالحة في القائمة", Toast.LENGTH_LONG).show()
+
+            if (dialog.isShowing) dialog.dismiss()
+
+            result.onSuccess { added ->
+                if (added == 0) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "لم يتم العثور على روابط بث جديدة صالحة في القائمة",
+                        Toast.LENGTH_LONG
+                    ).show()
                 } else {
-                    val added = repository.addCustomChannels(parsed)
                     reloadChannelData()
-                    Toast.makeText(this@MainActivity, "تمت إضافة $added قناة جديدة", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "تمت إضافة $added قناة — استخدم زر الدول أو البحث للتنقل بسهولة",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
-            }.onFailure {
-                Toast.makeText(this@MainActivity, "تعذّر تحميل القائمة — تحقق من الاتصال أو الرابط", Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) return@onFailure
+                val msg = err.message?.takeIf { it.contains("HTTP") }
+                    ?: "تعذّر تحميل القائمة — تحقق من الاتصال أو الرابط"
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
             }
         }
     }
 
     private fun importM3uFromUri(uri: android.net.Uri) {
-        lifecycleScope.launch {
+        importJob?.cancel()
+        val (dialog, progressBinding) = createProgressDialog("جاري قراءة ملف M3U…") {
+            importJob?.cancel()
+        }
+        val sourceKey = "file:${uri.lastPathSegment ?: System.currentTimeMillis()}"
+
+        importJob = lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    val parsed = contentResolver.openInputStream(uri)?.use { raw ->
+                        BufferedReader(InputStreamReader(raw, Charsets.UTF_8), 32 * 1024).use { reader ->
+                            M3uParser.parseReader(
+                                reader = reader,
+                                fallbackCategory = "مخصصة",
+                                sourceUrl = sourceKey
+                            ) { count ->
+                                ensureActive()
+                                runOnUiThread {
+                                    progressBinding.txtProgressDetail.text = "تم تحليل $count قناة…"
+                                }
+                            }
+                        }
+                    }.orEmpty()
+                    ensureActive()
+                    if (parsed.isEmpty()) return@runCatching 0
+                    runOnUiThread {
+                        progressBinding.txtProgressTitle.text = "جاري حفظ القنوات…"
+                        progressBinding.txtProgressDetail.text = "حفظ ${parsed.size} قناة…"
+                    }
+                    repository.addCustomChannels(parsed)
                 }
             }
-            result.onSuccess { text ->
-                val parsed = M3uParser.parse(text).take(200)
-                if (parsed.isEmpty()) {
-                    Toast.makeText(this@MainActivity, "الملف لا يحتوي على روابط بث صالحة", Toast.LENGTH_LONG).show()
+
+            if (dialog.isShowing) dialog.dismiss()
+
+            result.onSuccess { added ->
+                if (added == 0) {
+                    Toast.makeText(this@MainActivity, "الملف لا يحتوي على روابط بث جديدة صالحة", Toast.LENGTH_LONG).show()
                 } else {
-                    val added = repository.addCustomChannels(parsed)
                     reloadChannelData()
                     Toast.makeText(this@MainActivity, "تمت إضافة $added قناة من الملف", Toast.LENGTH_LONG).show()
                 }
-            }.onFailure {
+            }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) return@onFailure
                 Toast.makeText(this@MainActivity, "تعذّر قراءة الملف المحدد", Toast.LENGTH_SHORT).show()
             }
         }
@@ -556,8 +884,10 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
             .setTitle("حذف القناة")
             .setMessage("هل تريد حذف «${channel.name}»؟")
             .setPositiveButton("حذف") { _, _ ->
-                repository.removeCustomChannel(channel.id)
-                reloadChannelData()
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { repository.removeCustomChannel(channel.id) }
+                    reloadChannelData()
+                }
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
@@ -623,6 +953,9 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     }
 
     override fun onDestroy() {
+        importJob?.cancel()
+        filterJob?.cancel()
+        searchJob?.cancel()
         uiHandler.removeCallbacksAndMessages(null)
         connectivityManager?.let {
             runCatching { it.unregisterNetworkCallback(networkCallback) }
@@ -635,5 +968,6 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
         private const val CATEGORY_ALL = "ALL"
         private const val CATEGORY_FAV = "FAV"
         private const val CATEGORY_CUSTOM = "CUSTOM"
+        private const val COUNTRY_ALL = "ALL"
     }
 }

@@ -1,6 +1,9 @@
 package com.bathlite.tv.data
 
 import com.bathlite.tv.model.Channel
+import java.io.BufferedReader
+import java.io.StringReader
+import java.security.MessageDigest
 import java.util.Locale
 
 object M3uParser {
@@ -13,30 +16,101 @@ object M3uParser {
 
     private val groupTitleRegex = Regex("""group-title="([^"]*)"""")
     private val tvgNameRegex = Regex("""tvg-name="([^"]*)"""")
+    private val tvgIdRegex = Regex("""tvg-id="([^"]*)"""")
+    private val httpReferrerAttrRegex = Regex("""http-referrer="([^"]*)"""", RegexOption.IGNORE_CASE)
+    private val httpUserAgentAttrRegex = Regex("""http-user-agent="([^"]*)"""", RegexOption.IGNORE_CASE)
+    private val countryFromIdRegex = Regex("""\.([a-zA-Z]{2})(?:@|$)""")
+    private val cleanShortCodeRegex = Regex("""[^\p{L}\p{N}\s]""")
+    private val whitespaceRegex = Regex("""\s+""")
 
-    fun parse(content: String, fallbackCategory: String = "مخصصة"): List<Channel> {
-        val result = mutableListOf<Channel>()
-        val seenUrls = mutableSetOf<String>()
+    fun parse(
+        content: String,
+        fallbackCategory: String = "مخصصة",
+        sourceUrl: String = ""
+    ): List<Channel> {
+        return BufferedReader(StringReader(content)).use { reader ->
+            parseReader(reader, fallbackCategory, sourceUrl)
+        }
+    }
+
+    /**
+     * Streams M3U entries line-by-line so huge playlists (e.g. iptv-org index.m3u with 11,000+ channels)
+     * can be parsed directly from network or file streams without holding the raw text in RAM.
+     */
+    fun parseReader(
+        reader: BufferedReader,
+        fallbackCategory: String = "مخصصة",
+        sourceUrl: String = "",
+        onProgress: ((parsedCount: Int) -> Unit)? = null
+    ): List<Channel> {
+        val result = ArrayList<Channel>(256)
+        val seenUrls = HashSet<String>(512)
+        val sha256 = MessageDigest.getInstance("SHA-256")
 
         var pendingName: String? = null
         var pendingCategory: String = fallbackCategory
+        var pendingRawGroup: String = ""
+        var pendingCountry: String = ""
+        var pendingReferrer: String? = null
+        var pendingUserAgent: String? = null
 
-        val lines = content.lineSequence()
-        for (rawLine in lines) {
-            val line = rawLine.trim().removePrefix("\uFEFF")
+        var lineCount = 0
+
+        fun resetPending() {
+            pendingName = null
+            pendingCategory = fallbackCategory
+            pendingRawGroup = ""
+            pendingCountry = ""
+            pendingReferrer = null
+            pendingUserAgent = null
+        }
+
+        while (true) {
+            val rawLine = reader.readLine() ?: break
+            val line = rawLine.trim().let {
+                if (it.startsWith("\uFEFF")) it.substring(1).trim() else it
+            }
             if (line.isEmpty()) continue
+            lineCount++
 
             when {
                 line.startsWith("#EXTINF:", ignoreCase = true) -> {
-                    val commaIndex = line.lastIndexOf(',')
+                    resetPending()
+                    val commaIndex = findCommaOutsideQuotes(line)
                     val titleAfterComma = if (commaIndex != -1 && commaIndex < line.length - 1) {
                         line.substring(commaIndex + 1).trim()
                     } else ""
-                    val tvgName = tvgNameRegex.find(line)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    val headerPart = if (commaIndex != -1) line.substring(0, commaIndex) else line
+
+                    val tvgName = tvgNameRegex.find(headerPart)?.groupValues?.getOrNull(1)?.trim().orEmpty()
                     pendingName = titleAfterComma.ifEmpty { tvgName }.ifEmpty { null }
 
-                    val rawGroup = groupTitleRegex.find(line)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-                    pendingCategory = mapCategory(rawGroup, fallbackCategory)
+                    val rawGroup = groupTitleRegex.find(headerPart)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    pendingRawGroup = rawGroup
+
+                    val tvgId = tvgIdRegex.find(headerPart)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    pendingCountry = extractCountryCode(tvgId)
+
+                    pendingReferrer = httpReferrerAttrRegex.find(headerPart)
+                        ?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+                    pendingUserAgent = httpUserAgentAttrRegex.find(headerPart)
+                        ?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+
+                    pendingCategory = mapCategory(rawGroup, pendingCountry, fallbackCategory)
+                }
+
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substring("#EXTVLCOPT:".length).trim()
+                    when {
+                        opt.startsWith("http-referrer=", ignoreCase = true) -> {
+                            val value = opt.substring("http-referrer=".length).trim()
+                            if (value.isNotEmpty()) pendingReferrer = value
+                        }
+                        opt.startsWith("http-user-agent=", ignoreCase = true) -> {
+                            val value = opt.substring("http-user-agent=".length).trim()
+                            if (value.isNotEmpty()) pendingUserAgent = value
+                        }
+                    }
                 }
 
                 line.startsWith("#") -> continue
@@ -47,41 +121,97 @@ object M3uParser {
                     if (line.contains("youtube.com", ignoreCase = true) ||
                         line.contains("youtu.be", ignoreCase = true)
                     ) {
-                        pendingName = null
+                        resetPending()
                         continue
                     }
 
                     if (seenUrls.add(line)) {
                         val name = pendingName ?: extractNameFromUrl(line)
-                        val color = palette[kotlin.math.abs(line.hashCode()) % palette.size]
+                        val idHex = stableIdHex(sha256, line)
+                        val color = palette[(line.hashCode() and 0x7FFFFFFF) % palette.size]
+                        val qualityHint = when {
+                            line.contains(".m3u8", ignoreCase = true) -> "HLS"
+                            line.contains(".mpd", ignoreCase = true) -> "DASH"
+                            else -> "بث"
+                        }
                         result.add(
                             Channel(
-                                id = "m3u_${line.hashCode().toUInt().toString(16)}",
+                                id = "m3u_$idHex",
                                 name = name,
                                 url = line,
                                 category = pendingCategory,
                                 shortCode = makeShortCode(name),
                                 badgeColorHex = color,
-                                qualityHint = if (line.contains(".m3u8", true)) "HLS" else "بث",
-                                isCustom = true
+                                qualityHint = qualityHint,
+                                isCustom = true,
+                                countryCode = pendingCountry,
+                                rawGroup = pendingRawGroup,
+                                httpReferrer = pendingReferrer,
+                                httpUserAgent = pendingUserAgent,
+                                sourceUrl = sourceUrl
                             )
                         )
+                        if (onProgress != null && result.size % 500 == 0) {
+                            onProgress(result.size)
+                        }
                     }
-                    pendingName = null
-                    pendingCategory = fallbackCategory
+                    resetPending()
+                }
+
+                else -> {
+                    // Unsupported protocol (e.g. rtmp://, srt://) — discard pending metadata safely
+                    resetPending()
                 }
             }
         }
+        onProgress?.invoke(result.size)
         return result
     }
 
-    private fun mapCategory(rawGroup: String, fallback: String): String {
+    private fun stableIdHex(digest: MessageDigest, url: String): String {
+        digest.reset()
+        val bytes = digest.digest(url.toByteArray(Charsets.UTF_8))
+        val chars = CharArray(16)
+        val hex = "0123456789abcdef"
+        for (i in 0 until 8) {
+            val b = bytes[i].toInt() and 0xFF
+            chars[i * 2] = hex[b ushr 4]
+            chars[i * 2 + 1] = hex[b and 0x0F]
+        }
+        return String(chars)
+    }
+
+    private fun findCommaOutsideQuotes(line: String): Int {
+        var inQuotes = false
+        for (i in line.indices) {
+            when (line[i]) {
+                '"' -> inQuotes = !inQuotes
+                ',' -> if (!inQuotes) return i
+            }
+        }
+        return line.lastIndexOf(',')
+    }
+
+    private fun extractCountryCode(tvgId: String): String {
+        if (tvgId.isEmpty()) return ""
+        return countryFromIdRegex.find(tvgId)?.groupValues?.getOrNull(1)?.uppercase(Locale.ROOT).orEmpty()
+    }
+
+    private fun mapCategory(rawGroup: String, countryCode: String, fallback: String): String {
         val g = rawGroup.lowercase(Locale.ROOT)
         return when {
-            g.contains("alger") || g.contains("الجزائر") || g.contains("dz") -> "الجزائر"
-            g.contains("news") || g.contains("أخبار") -> "أخبار"
-            g.contains("relig") || g.contains("quran") || g.contains("دين") || g.contains("قرآن") -> "دينية"
-            g.contains("cultur") || g.contains("entertain") || g.contains("منوع") || g.contains("general") -> "منوعات"
+            g.contains("news") || g.contains("business") || g.contains("أخبار") -> "أخبار"
+            g.contains("sport") || g.contains("رياض") -> "رياضة"
+            g.contains("relig") || g.contains("quran") || g.contains("islam") || g.contains("دين") || g.contains("قرآن") -> "دينية"
+            g.contains("movie") || g.contains("series") || g.contains("cinema") || g.contains("film") || g.contains("أفلام") || g.contains("مسلسل") -> "أفلام ومسلسلات"
+            g.contains("kid") || g.contains("anim") || g.contains("cartoon") || g.contains("أطفال") -> "أطفال"
+            g.contains("document") || g.contains("educat") || g.contains("scien") || g.contains("history") || g.contains("وثائق") -> "وثائقيات"
+            g.contains("music") || g.contains("موسيق") -> "موسيقى"
+            g.contains("alger") || g.contains("الجزائر") -> "الجزائر"
+            g.contains("cultur") || g.contains("entertain") || g.contains("comedy") ||
+                g.contains("lifestyle") || g.contains("family") || g.contains("cooking") ||
+                g.contains("travel") || g.contains("general") || g.contains("منوع") || g.contains("عام") -> "منوعات"
+            countryCode == "DZ" -> "الجزائر"
             else -> fallback
         }
     }
@@ -95,9 +225,9 @@ object M3uParser {
     }
 
     fun makeShortCode(name: String): String {
-        val clean = name.replace(Regex("""[^\p{L}\p{N}\s]"""), "").trim()
+        val clean = name.replace(cleanShortCodeRegex, "").trim()
         if (clean.isEmpty()) return "TV"
-        val words = clean.split(Regex("""\s+"""))
+        val words = clean.split(whitespaceRegex)
         return if (clean.any { it in '\u0600'..'\u06FF' }) {
             words.first().take(4)
         } else if (words.size >= 2) {

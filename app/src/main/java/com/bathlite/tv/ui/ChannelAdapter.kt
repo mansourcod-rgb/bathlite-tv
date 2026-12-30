@@ -29,11 +29,22 @@ class ChannelAdapter(
             }
         }
 
-    var favoriteIds: Set<String> = emptySet()
-        set(value) {
-            field = value
+    private var favoriteIds: Set<String> = emptySet()
+
+    fun setFavorites(newFavorites: Set<String>) {
+        if (favoriteIds != newFavorites) {
+            favoriteIds = newFavorites
             notifyDataSetChanged()
         }
+    }
+
+    /**
+     * Updates a single channel's favorite icon without invalidating all 11,000+ rows.
+     */
+    fun updateFavorite(channelId: String, newFavorites: Set<String>) {
+        favoriteIds = newFavorites
+        notifyById(channelId)
+    }
 
     private fun notifyById(id: String?) {
         if (id == null) return
@@ -54,25 +65,34 @@ class ChannelAdapter(
         private val binding: ItemChannelBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private val avatarBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 12f * binding.root.resources.displayMetrics.density
+        }
+
+        init {
+            binding.txtAvatar.background = avatarBg
+        }
+
         fun bind(channel: Channel) {
             val ctx = binding.root.context
             val isActive = channel.id == activeChannelId
             val isFav = favoriteIds.contains(channel.id)
 
             binding.txtChannelName.text = channel.name
-            binding.txtCategory.text = if (channel.isCustom) "${channel.category} • مضافة" else channel.category
+            val metaParts = buildList {
+                add(channel.category)
+                if (channel.countryCode.isNotEmpty()) add(channel.countryCode)
+                if (channel.isCustom) add("مضافة")
+            }
+            binding.txtCategory.text = metaParts.joinToString(" • ")
             binding.txtQualityBadge.text = channel.qualityHint
             binding.txtAvatar.text = channel.shortCode
             binding.txtAvatar.textSize = if (channel.shortCode.length >= 4) 11f else 13f
 
             val badgeColor = runCatching { Color.parseColor(channel.badgeColorHex) }
                 .getOrDefault(ContextCompat.getColor(ctx, R.color.accent_teal_dark))
-            val bgDrawable = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 12f * ctx.resources.displayMetrics.density
-                setColor(badgeColor)
-            }
-            binding.txtAvatar.background = bgDrawable
+            avatarBg.setColor(badgeColor)
 
             binding.activeDot.visibility = if (isActive) View.VISIBLE else View.GONE
             binding.cardChannel.setCardBackgroundColor(
