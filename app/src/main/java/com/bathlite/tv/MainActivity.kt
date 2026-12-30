@@ -17,8 +17,15 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.ImageButton
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -384,12 +391,60 @@ class MainActivity : AppCompatActivity(), PlayerManager.Listener {
     }
 
     private fun openTv96Matches() {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DefaultChannels.TV96_MATCHES_URL))
-        runCatching {
-            startActivity(Intent.createChooser(intent, getString(R.string.tv96_matches_title)))
-        }.onFailure {
-            Toast.makeText(this, R.string.tv96_open_error, Toast.LENGTH_LONG).show()
+        val view = layoutInflater.inflate(R.layout.dialog_matches_webview, null)
+        val webView = view.findViewById<WebView>(R.id.matchesWebView)
+        val progress = view.findViewById<ProgressBar>(R.id.matchesProgress)
+        val closeButton = view.findViewById<ImageButton>(R.id.btnCloseMatches)
+        val reloadButton = view.findViewById<ImageButton>(R.id.btnReloadMatches)
+
+        val dialog = AlertDialog.Builder(this, R.style.Theme_BathLite)
+            .setView(view)
+            .setCancelable(true)
+            .create()
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            loadWithOverviewMode = true
+            useWideViewPort = true
         }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                progress.progress = newProgress
+                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+            }
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                progress.visibility = View.VISIBLE
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    progress.visibility = View.GONE
+                }
+            }
+        }
+
+        closeButton.setOnClickListener { dialog.dismiss() }
+        reloadButton.setOnClickListener { webView.reload() }
+        dialog.setOnDismissListener {
+            webView.stopLoading()
+            webView.destroy()
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.96).toInt(),
+            (resources.displayMetrics.heightPixels * 0.88).toInt()
+        )
+        webView.loadUrl(DefaultChannels.TV96_MATCHES_URL)
     }
 
     private fun showGlobalInfoDialog() {
